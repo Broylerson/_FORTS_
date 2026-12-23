@@ -1,0 +1,4513 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ФОРТЫ — Артиллерийская дуэль (Colyseus Онлайн + Локально)</title>
+  <script>
+    (function loadColyseusSdk() {
+      const urls = [];
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        urls.push('/colyseus.js');
+      }
+      urls.push(
+        'https://cdn.jsdelivr.net/npm/colyseus.js@0.16.22/dist/colyseus.js',
+        'https://unpkg.com/colyseus.js@0.16.22/dist/colyseus.js'
+      );
+      window.__colyseusReady = false;
+      window.__colyseusError = false;
+      function tryIdx(i) {
+        if (typeof window.Colyseus !== 'undefined') {
+          window.__colyseusReady = true;
+          return;
+        }
+        if (i >= urls.length) {
+          window.__colyseusError = true;
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = urls[i];
+        s.async = true;
+        s.onload = () => {
+          if (typeof window.Colyseus !== 'undefined') window.__colyseusReady = true;
+          else tryIdx(i + 1);
+        };
+        s.onerror = () => tryIdx(i + 1);
+        document.head.appendChild(s);
+      }
+      tryIdx(0);
+    })();
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background: #090d14;
+      color: #f1f5f9;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #1e293b 0%, #06090f 100%);
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 1600px;
+      height: 900px;
+      aspect-ratio: 16 / 9;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.92);
+      border: 3px solid #334155;
+      overflow: hidden;
+      background: #0f172a;
+      transform-origin: center center;
+    }
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* --- ГЛАВНЫЙ ЭКРАН --- */
+    .title-overlay {
+      position: absolute;
+      right: 76px;
+      bottom: 72px;
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 12px;
+      background: rgba(15, 23, 42, 0.78);
+      padding: 26px 34px;
+      border-radius: 12px;
+      border: 2px solid rgba(251, 191, 36, 0.55);
+    }
+
+    .title-badge {
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid #d97706;
+      color: #fbbf24;
+      padding: 6px 16px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      font-size: 13px;
+      border-radius: 4px;
+    }
+
+    .game-logo {
+      font-size: 112px;
+      font-weight: 900;
+      letter-spacing: 8px;
+      line-height: 0.95;
+      color: #fef08a;
+      text-shadow: 0 6px 0 #7c2d12, 0 14px 28px rgba(0, 0, 0, 0.85);
+      -webkit-text-stroke: 3px #1e293b;
+    }
+
+    .game-subtitle {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: #f8fafc;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+      margin-bottom: 8px;
+    }
+
+    .title-buttons {
+      display: flex;
+      gap: 14px;
+      margin-top: 4px;
+    }
+
+    .btn-war {
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 900;
+      letter-spacing: 2px;
+      border: 3px solid #1e293b;
+      border-radius: 6px;
+      padding: 15px 36px;
+      font-size: 21px;
+      color: #fff;
+      background: linear-gradient(180deg, #475569 0%, #334155 100%);
+      box-shadow: 0 5px 0 #0f172a, 0 10px 20px rgba(0, 0, 0, 0.5);
+      transition: transform 0.07s ease, filter 0.12s ease;
+    }
+
+    .btn-war.primary {
+      background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+      border-color: #451a03;
+      box-shadow: 0 5px 0 #451a03, 0 10px 25px rgba(217, 119, 6, 0.45);
+      text-shadow: 0 2px 2px rgba(0, 0, 0, 0.65);
+    }
+
+    .btn-war.online {
+      background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
+      border-color: #082f49;
+      box-shadow: 0 5px 0 #082f49, 0 10px 25px rgba(14, 165, 233, 0.4);
+      text-shadow: 0 2px 2px rgba(0, 0, 0, 0.65);
+    }
+
+    .btn-war.small {
+      padding: 10px 22px;
+      font-size: 16px;
+    }
+
+    .btn-war.large {
+      padding: 18px 68px;
+      font-size: 28px;
+    }
+
+    .btn-war:hover:not(:disabled) {
+      filter: brightness(1.12);
+    }
+
+    .btn-war:active:not(:disabled) {
+      transform: translateY(3px);
+    }
+
+    .btn-war:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* --- ЭКРАН ОНЛАЙН-ЛОББИ (PeerJS + Прямой WebRTC) --- */
+    #screen-online {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      padding: 26px 50px;
+    }
+
+    .online-tabs {
+      display: flex;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .tab-btn {
+      cursor: pointer;
+      flex: 1;
+      background: #0f172a;
+      color: #94a3b8;
+      border: 2px solid #334155;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 1px;
+      transition: all 0.12s ease;
+    }
+
+    .tab-btn.active {
+      background: #1e3a5f;
+      color: #e0f2fe;
+      border-color: #38bdf8;
+    }
+
+    .online-pane {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      margin: 14px 0;
+    }
+
+    .online-pane.active {
+      display: flex;
+    }
+
+    .online-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      flex: 1;
+    }
+
+    .online-card {
+      background: #1e293b;
+      border: 3px solid #334155;
+      border-radius: 12px;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .online-card.host {
+      border-top: 5px solid #3b82f6;
+    }
+
+    .online-card.guest {
+      border-top: 5px solid #ef4444;
+    }
+
+    .online-card h3 {
+      font-size: 20px;
+      color: #fbbf24;
+      letter-spacing: 1.2px;
+    }
+
+    .online-card p {
+      font-size: 13.5px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    .room-code-box {
+      background: #0f172a;
+      border: 2px dashed #38bdf8;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .room-code-label {
+      font-size: 11.5px;
+      color: #94a3b8;
+      letter-spacing: 2px;
+      font-weight: 800;
+    }
+
+    .room-code-value {
+      font-size: 50px;
+      font-weight: 900;
+      letter-spacing: 10px;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+      user-select: text;
+    }
+
+    .room-input {
+      width: 100%;
+      background: #0f172a;
+      border: 3px solid #475569;
+      border-radius: 8px;
+      color: #f8fafc;
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 8px;
+      text-align: center;
+      padding: 10px;
+      font-family: inherit;
+      outline: none;
+      user-select: text;
+    }
+
+    .room-input:focus {
+      border-color: #38bdf8;
+    }
+
+    .sdp-area {
+      width: 100%;
+      height: 82px;
+      background: #0f172a;
+      border: 2px solid #475569;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-family: monospace;
+      font-size: 11px;
+      padding: 8px;
+      resize: none;
+      outline: none;
+      user-select: text;
+    }
+
+    .sdp-area:focus {
+      border-color: #38bdf8;
+    }
+
+    .inline-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .inline-row > * {
+      flex: 1;
+    }
+
+    .peer-server-row {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #0f172a;
+      border: 1.5px solid #334155;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .peer-server-row input {
+      background: #1e293b;
+      border: 1.5px solid #475569;
+      border-radius: 5px;
+      color: #f8fafc;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      width: 240px;
+      outline: none;
+      user-select: text;
+    }
+
+    .net-status-bar {
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 8px;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #64748b;
+      margin-right: 10px;
+      vertical-align: middle;
+    }
+
+    .status-dot.wait { background: #f59e0b; }
+    .status-dot.ok { background: #22c55e; }
+    .status-dot.err { background: #ef4444; }
+
+    /* --- ЭКРАН ВЫБОРА КАРТЫ --- */
+    #screen-map {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      padding: 32px 54px;
+    }
+
+    .map-select-panel {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #334155;
+      padding-bottom: 14px;
+    }
+
+    .panel-header h2 {
+      font-size: 28px;
+      letter-spacing: 3px;
+      color: #fbbf24;
+    }
+
+    .panel-header .spacer {
+      min-width: 160px;
+      text-align: right;
+      font-size: 13px;
+      font-weight: 800;
+      color: #38bdf8;
+    }
+
+    .map-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 28px;
+      margin: 16px 0;
+      flex: 1;
+    }
+
+    .map-card,
+    .settings-card {
+      background: #1e293b;
+      border: 3px solid #334155;
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .map-card.selected {
+      border-color: #f59e0b;
+    }
+
+    .map-preview {
+      position: relative;
+      border: 3px solid #0f172a;
+      border-radius: 6px;
+      overflow: hidden;
+      height: 230px;
+    }
+
+    .map-tag {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: #d97706;
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 4px;
+    }
+
+    .map-info h3 {
+      font-size: 20px;
+      color: #f8fafc;
+      margin-bottom: 6px;
+    }
+
+    .map-info p {
+      color: #94a3b8;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .settings-card h3 {
+      font-size: 19px;
+      color: #fbbf24;
+      border-bottom: 2px solid #334155;
+      padding-bottom: 8px;
+    }
+
+    .timer-control {
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dev-mode-control {
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 8px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dev-mode-control label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      font-weight: 800;
+      color: #38bdf8;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+    }
+
+    .dev-mode-control input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: #f59e0b;
+      cursor: pointer;
+    }
+
+    .setting-label {
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: #cbd5e1;
+      font-size: 13px;
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .btn-step {
+      cursor: pointer;
+      background: #334155;
+      color: #fff;
+      border: 2px solid #475569;
+      border-radius: 6px;
+      font-weight: 900;
+      font-size: 16px;
+      padding: 8px 14px;
+    }
+
+    .btn-step:hover:not(:disabled) {
+      background: #f59e0b;
+    }
+
+    .btn-step:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .timer-value {
+      font-size: 36px;
+      font-weight: 900;
+      color: #fbbf24;
+      font-variant-numeric: tabular-nums;
+      min-width: 120px;
+      text-align: center;
+    }
+
+    .setting-hint {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    .controls-legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .legend-col {
+      background: #0f172a;
+      border-radius: 8px;
+      padding: 10px 12px;
+      border-left: 4px solid #3b82f6;
+    }
+
+    .legend-col.p2 {
+      border-left-color: #ef4444;
+    }
+
+    .legend-col h4 {
+      font-size: 13px;
+      margin-bottom: 5px;
+      color: #e2e8f0;
+    }
+
+    .legend-col ul {
+      list-style: none;
+      font-size: 12px;
+      color: #94a3b8;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .legend-col b {
+      color: #fbbf24;
+    }
+
+    .panel-footer {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .guest-wait-banner {
+      font-size: 18px;
+      font-weight: 800;
+      color: #38bdf8;
+      background: #0f172a;
+      border: 2px solid #38bdf8;
+      border-radius: 8px;
+      padding: 14px 28px;
+    }
+
+    /* --- ИГРОВОЙ HUD --- */
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .player-hud {
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid #334155;
+      border-radius: 8px;
+      padding: 8px 12px;
+      min-width: 455px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    .player-hud.p1 {
+      border-top: 4px solid #3b82f6;
+    }
+
+    .player-hud.p2 {
+      border-top: 4px solid #ef4444;
+      text-align: right;
+    }
+
+    .player-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+
+    .you-tag {
+      display: inline-block;
+      background: #22c55e;
+      color: #052e16;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin: 0 6px;
+      vertical-align: middle;
+    }
+
+    .res-row {
+      display: flex;
+      gap: 8px;
+      justify-content: space-between;
+    }
+
+    .res-box {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: #1e293b;
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .res-box small {
+      color: #4ade80;
+      font-size: 11px;
+    }
+
+    .res-box.energy.overload {
+      background: #450a0a;
+      border: 1px solid #ef4444;
+      color: #fecaca;
+    }
+
+    .res-icon {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .res-box.copper .res-icon {
+      background: #d97706;
+      border: 1px solid #fbbf24;
+    }
+
+    .res-box.iron .res-icon {
+      background: #94a3b8;
+      border: 1px solid #e2e8f0;
+    }
+
+    .res-box.energy .res-icon {
+      background: #0ea5e9;
+      border: 1px solid #7dd3fc;
+    }
+
+    .mode-line {
+      margin-top: 6px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .player-hud.p2 .mode-line {
+      flex-direction: row-reverse;
+    }
+
+    .mode-badge {
+      font-size: 13px;
+      font-weight: 900;
+      padding: 3px 10px;
+      border-radius: 4px;
+      background: #334155;
+      color: #fbbf24;
+    }
+
+    .angle-badge {
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: #1e293b;
+      color: #93c5fd;
+      border: 1px solid #334155;
+    }
+
+    .center-hud {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .match-clock-box {
+      background: rgba(15, 23, 42, 0.94);
+      border: 2px solid #475569;
+      border-radius: 8px;
+      padding: 6px 22px;
+      text-align: center;
+      pointer-events: auto;
+    }
+
+    .clock-label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #94a3b8;
+      font-weight: 800;
+    }
+
+    #hud-timer {
+      font-size: 28px;
+      font-weight: 900;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dev-indicator {
+      font-size: 10px;
+      font-weight: 900;
+      color: #38bdf8;
+      letter-spacing: 1.5px;
+      margin-top: 2px;
+    }
+
+    .ping-indicator {
+      font-size: 11px;
+      font-weight: 800;
+      color: #4ade80;
+      margin-top: 2px;
+    }
+
+    .btn-hud-exit {
+      cursor: pointer;
+      margin-top: 2px;
+      background: #334155;
+      color: #cbd5e1;
+      border: 1px solid #64748b;
+      border-radius: 4px;
+      padding: 2px 10px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .btn-hud-exit:hover {
+      background: #ef4444;
+      color: #fff;
+    }
+
+    .wind-box {
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid #38bdf8;
+      border-radius: 6px;
+      padding: 5px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #e0f2fe;
+    }
+
+    .wind-bar-track {
+      width: 110px;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 4px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #475569;
+    }
+
+    .wind-bar-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #94a3b8;
+      transform: translateX(-50%);
+    }
+
+    .wind-bar-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: #38bdf8;
+    }
+
+    /* --- НИЖНЯЯ ПАНЕЛЬ СТРОИТЕЛЬСТВА --- */
+    .build-dock {
+      position: absolute;
+      bottom: 10px;
+      width: 600px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 2px solid #f59e0b;
+      border-radius: 8px;
+      padding: 6px 8px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8);
+      z-index: 20;
+    }
+
+    .build-dock.left {
+      left: 14px;
+    }
+
+    .build-dock.right {
+      right: 14px;
+    }
+
+    .build-dock.hidden {
+      display: none;
+    }
+
+    .dock-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 5px;
+      padding: 0 2px;
+      gap: 8px;
+    }
+
+    .dock-item-title {
+      color: #fbbf24;
+      white-space: nowrap;
+    }
+
+    .dock-status {
+      color: #4ade80;
+      font-size: 10.5px;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dock-status.err {
+      color: #f87171;
+    }
+
+    .dock-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .dock-row {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 4px;
+    }
+
+    .dock-card {
+      background: #1e293b;
+      border: 1.5px solid #334155;
+      border-radius: 5px;
+      padding: 3px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      cursor: pointer;
+    }
+
+    .dock-card:hover {
+      border-color: #64748b;
+    }
+
+    .dock-card.active {
+      border-color: #fbbf24;
+      background: #451a03;
+    }
+
+    .dock-card.locked {
+      opacity: 0.45;
+    }
+
+    .dock-thumb {
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dock-price {
+      font-size: 9px;
+      font-weight: 800;
+      color: #fde68a;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+
+    /* --- УВЕДОМЛЕНИЯ --- */
+    .toast {
+      position: absolute;
+      top: 108px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid #ef4444;
+      color: #fecaca;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    .toast.visible {
+      opacity: 1;
+    }
+
+    .toast.left {
+      left: 14px;
+    }
+
+    .toast.right {
+      right: 14px;
+    }
+
+    /* --- МОДАЛКА КОНЦА БОЯ --- */
+    .modal {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 12, 16, 0.84);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      background: #1e293b;
+      border: 4px solid #f59e0b;
+      border-radius: 12px;
+      padding: 36px 52px;
+      text-align: center;
+      max-width: 680px;
+    }
+
+    .modal-card h2 {
+      font-size: 38px;
+      color: #fbbf24;
+      margin-bottom: 12px;
+    }
+
+    .modal-card p {
+      font-size: 17px;
+      color: #cbd5e1;
+      margin-bottom: 26px;
+      line-height: 1.45;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 18px;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <div id="game-wrapper">
+      <!-- ЭКРАН 1: ГЛАВНОЕ МЕНЮ -->
+      <section id="screen-title" class="screen active">
+        <canvas id="title-canvas" width="1600" height="900"></canvas>
+        <div class="title-overlay">
+          <div class="title-badge">2 ИГРОКА • ОНЛАЙН (COLYSEUS WEBSOCKET) ИЛИ 1 ПК</div>
+          <h1 class="game-logo">ФОРТЫ</h1>
+          <p class="game-subtitle">ИНЖЕНЕРНАЯ ОСАДА БЕРЕГОВ</p>
+          <div class="title-buttons">
+            <button id="btn-to-local" class="btn-war primary">1 КЛАВИАТУРА</button>
+            <button id="btn-to-online" class="btn-war online">ОНЛАЙН ПО СЕТИ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ЭКРАН 1.5: ОНЛАЙН-ЛОББИ (Colyseus WebSocket) -->
+      <section id="screen-online" class="screen">
+        <div class="map-select-panel">
+          <div class="panel-header">
+            <button id="btn-online-back" class="btn-war small">← НАЗАД</button>
+            <h2>ОНЛАЙН-ДУЭЛЬ (COLYSEUS)</h2>
+            <div class="spacer">WEBSOCKET • БЕЗ WEBRTC</div>
+          </div>
+
+          <div class="online-pane active" style="margin: 18px 0;">
+            <div class="online-grid">
+              <!-- КАРТОЧКА ХОСТА -->
+              <div class="online-card host">
+                <div>
+                  <h3>1. СОЗДАТЬ КОМНАТУ (ИГРОК 1 — СЛЕВА)</h3>
+                  <p style="margin-top:8px;">Нажмите «Создать комнату» — сервер Colyseus выдаст 4-значный код. Отправьте код (или ссылку) другу. Работает через обычный WebSocket, без WebRTC и проблем с NAT.</p>
+                </div>
+
+                <div class="room-code-box">
+                  <span class="room-code-label">КОД ВАШЕЙ КОМНАТЫ</span>
+                  <div id="host-room-code" class="room-code-value">----</div>
+                  <div class="inline-row" style="width:100%;">
+                    <button id="btn-copy-code" class="btn-war small" disabled>КОПИРОВАТЬ КОД</button>
+                    <button id="btn-copy-link" class="btn-war small" disabled>КОПИРОВАТЬ ССЫЛКУ</button>
+                  </div>
+                </div>
+
+                <button id="btn-create-room" class="btn-war online">СОЗДАТЬ КОМНАТУ</button>
+              </div>
+
+              <!-- КАРТОЧКА ГОСТЯ -->
+              <div class="online-card guest">
+                <div>
+                  <h3>2. ВОЙТИ В КОМНАТУ (ИГРОК 2 — СПРАВА)</h3>
+                  <p style="margin-top:8px;">Введите 4-значный код от друга и нажмите «Подключиться». В онлайне оба игрока управляют базой через <b>WASD + Q E T C F R + 1 2 3</b>.</p>
+                </div>
+
+                <div class="room-code-box">
+                  <span class="room-code-label">ВВЕДИТЕ КОД ОТ ДРУГА</span>
+                  <input id="input-room-code" class="room-input" type="text" maxlength="12" placeholder="0000" autocomplete="off" />
+                </div>
+
+                <button id="btn-join-room" class="btn-war primary">ПОДКЛЮЧИТЬСЯ</button>
+              </div>
+            </div>
+
+            <div class="peer-server-row" style="margin-top: 14px;">
+              <span>Адрес сервера Colyseus (заполняется сам, если открыть игру по ссылке сервера):</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input id="input-colyseus-url" type="text" value="" placeholder="ws://localhost:2567" style="width:290px;" />
+                <button id="btn-test-srv" class="btn-war small" style="padding:6px 12px;font-size:12px;">ПРОВЕРИТЬ</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="net-status-bar">
+            <div>
+              <span id="net-status-dot" class="status-dot"></span>
+              <span id="net-status-text">Выберите: создать комнату или подключиться к другу.</span>
+            </div>
+            <button id="btn-net-reset" class="btn-war small">СБРОС СЕТИ</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ЭКРАН 2: ВЫБОР КАРТЫ И ТАЙМЕРА -->
+      <section id="screen-map" class="screen">
+        <div class="map-select-panel">
+          <div class="panel-header">
+            <button id="btn-back-title" class="btn-war small">← НАЗАД</button>
+            <h2>ПОДГОТОВКА К БОЮ</h2>
+            <div id="map-mode-indicator" class="spacer">ЛОКАЛЬНЫЙ БОЙ</div>
+          </div>
+
+          <div class="map-grid">
+            <div class="map-card selected">
+              <div class="map-preview">
+                <canvas id="map-thumb" width="480" height="270"></canvas>
+                <span class="map-tag">ПРОБНАЯ КАРТА</span>
+              </div>
+              <div class="map-info">
+                <h3>КАРТА №1: ПРОЛИВ ДВУХ БЕРЕГОВ</h3>
+                <p>Расширение берега на 3 ур. ядра, радиус и взрыв генераторов, рем. станции, колонны и фугасные снаряды.</p>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <h3>ПАРАМЕТРЫ МАТЧА</h3>
+              <div class="timer-control">
+                <span class="setting-label">ДЛИТЕЛЬНОСТЬ БОЯ</span>
+                <div class="stepper">
+                  <button id="btn-time-minus" class="btn-step">−30с</button>
+                  <div id="timer-display" class="timer-value">03:00</div>
+                  <button id="btn-time-plus" class="btn-step">+30с</button>
+                </div>
+                <span class="setting-hint">Минимум: 01:00 • Шаг: 30 сек</span>
+              </div>
+
+              <div class="dev-mode-control">
+                <label for="chk-dev-mode">
+                  <input type="checkbox" id="chk-dev-mode" />
+                  РЕЖИМ РАЗРАБОТЧИКА
+                </label>
+                <span class="setting-hint">Бесконечные ресурсы • всё без уровней</span>
+              </div>
+
+              <div class="controls-legend" id="controls-legend">
+                <div class="legend-col p1">
+                  <h4>ИГРОК 1 (СЛЕВА) / В ОНЛАЙНЕ — ОБА ИГРОКА</h4>
+                  <ul>
+                    <li><b>WASD</b> — курсор / в наводке: <b>A,D</b> орудие, <b>W,S</b> угол</li>
+                    <li><b>Q</b> — Стройка (<b>Shift+Q</b> назад)</li>
+                    <li><b>E</b> — Улучшение (ядро до 3 ур., шахты, блоки)</li>
+                    <li><b>T</b> — Разборка / копка вниз (до 2 кл.)</li>
+                    <li><b>C</b> — Наводка • <b>1, 2, 3</b> — залп группы • <b>F</b> — действие • <b>R</b> — Курсор</li>
+                  </ul>
+                </div>
+                <div class="legend-col p2" id="legend-p2-local">
+                  <h4>ИГРОК 2 (ТОЛЬКО НА 1 ПК)</h4>
+                  <ul>
+                    <li><b>Стрелки</b> — курсор / в наводке: <b>←,→</b> орудие, <b>↑,↓</b> угол</li>
+                    <li><b>Num 1</b> — Стройка • <b>Num 2</b> — Улучшение</li>
+                    <li><b>Num 4</b> — Разборка / копка вниз (до 2 кл.)</li>
+                    <li><b>Num 6</b> — Наводка • <b>Num 7, 8, 9</b> — залп группы</li>
+                    <li><b>Num +</b> — действие • <b>Num 3</b> — Курсор</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-footer">
+            <button id="btn-start-match" class="btn-war primary large">В БОЙ!</button>
+            <div id="guest-wait-banner" class="guest-wait-banner" style="display:none;">
+              Подключено к хосту! Ожидание, пока Игрок 1 нажмёт «В БОЙ!»...
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ЭКРАН 3: ИГРОВОЕ ПОЛЕ -->
+      <section id="screen-game" class="screen">
+        <canvas id="game-canvas" width="1600" height="900"></canvas>
+
+        <div class="hud-top">
+          <div class="player-hud p1">
+            <div class="player-title">
+              ИГРОК 1 <span id="p1-you-tag" class="you-tag" style="display:none;">ВЫ</span> • ЯДРО УР. <span id="p1-core-lvl">1</span>
+            </div>
+            <div class="res-row">
+              <div class="res-box copper">
+                <span class="res-icon"></span>
+                <span>МЕДЬ: <b id="p1-copper">100</b></span>
+                <small id="p1-copper-rate">+2.0/с</small>
+              </div>
+              <div class="res-box iron">
+                <span class="res-icon"></span>
+                <span>ЖЕЛЕЗО: <b id="p1-iron">20</b></span>
+                <small id="p1-iron-rate">+0.2/с</small>
+              </div>
+              <div class="res-box energy" id="p1-energy-box">
+                <span class="res-icon"></span>
+                <span>ЭНЕРГИЯ: <b id="p1-energy-used">0</b>/<b id="p1-energy-max">12</b></span>
+              </div>
+            </div>
+            <div class="mode-line">
+              <div id="p1-mode-badge" class="mode-badge">Курсор</div>
+              <div id="p1-angle-badge" class="angle-badge">Угол: 25°</div>
+            </div>
+          </div>
+
+          <div class="center-hud">
+            <div class="match-clock-box">
+              <div class="clock-label">ОСТАЛОСЬ</div>
+              <div id="hud-timer">03:00</div>
+              <div id="hud-dev-badge" class="dev-indicator" style="display:none;">DEV MODE</div>
+              <div id="hud-ping-badge" class="ping-indicator" style="display:none;">ПИНГ: -- мс</div>
+              <button id="btn-exit-match" class="btn-hud-exit">МЕНЮ</button>
+            </div>
+            <div class="wind-box">
+              <span>ВЕТЕР: <b id="wind-value">0.0</b></span>
+              <div class="wind-bar-track">
+                <div class="wind-bar-center"></div>
+                <div id="wind-bar-fill" class="wind-bar-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="player-hud p2">
+            <div class="player-title">
+              ИГРОК 2 <span id="p2-you-tag" class="you-tag" style="display:none;">ВЫ</span> • ЯДРО УР. <span id="p2-core-lvl">1</span>
+            </div>
+            <div class="res-row">
+              <div class="res-box copper">
+                <span class="res-icon"></span>
+                <span>МЕДЬ: <b id="p2-copper">100</b></span>
+                <small id="p2-copper-rate">+2.0/с</small>
+              </div>
+              <div class="res-box iron">
+                <span class="res-icon"></span>
+                <span>ЖЕЛЕЗО: <b id="p2-iron">20</b></span>
+                <small id="p2-iron-rate">+0.2/с</small>
+              </div>
+              <div class="res-box energy" id="p2-energy-box">
+                <span class="res-icon"></span>
+                <span>ЭНЕРГИЯ: <b id="p2-energy-used">0</b>/<b id="p2-energy-max">12</b></span>
+              </div>
+            </div>
+            <div class="mode-line">
+              <div id="p2-mode-badge" class="mode-badge">Курсор</div>
+              <div id="p2-angle-badge" class="angle-badge">Угол: 25°</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="p1-build-dock" class="build-dock left hidden"></div>
+        <div id="p2-build-dock" class="build-dock right hidden"></div>
+
+        <div id="p1-toast" class="toast left"></div>
+        <div id="p2-toast" class="toast right"></div>
+
+        <div id="gameover-modal" class="modal hidden">
+          <div class="modal-card">
+            <h2 id="gameover-title">КОНЕЦ БОЯ</h2>
+            <p id="gameover-desc"></p>
+            <div class="modal-actions">
+              <button id="btn-restart" class="btn-war primary">ЗАНОВО</button>
+              <button id="btn-to-menu" class="btn-war">К ВЫБОРУ КАРТЫ</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const wrapper = document.getElementById('game-wrapper');
+      function fitViewport() {
+        const scale = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+        wrapper.style.transform = `scale(${scale})`;
+      }
+      window.addEventListener('resize', fitViewport);
+      fitViewport();
+
+      // --- КОНСТАНТЫ ---
+      const W = 1600;
+      const H = 900;
+      const CELL = 34;
+      const BASE_COLS = 14;
+      const EXTRA_COLS = 7;
+      const ROWS = 12;
+      const GROUND_Y = 648;
+      const WATER_Y = 734;
+      const GRAVITY = 380;
+
+      const P1_ORIGIN_X = 24;
+      const P2_ORIGIN_X = W - 24 - BASE_COLS * CELL;
+
+      const GEN_RADIUS_CELLS = 5.5;
+      const CORE_MINI_GEN_RADIUS_CELLS = 4.0;
+      const GEN_EXPLOSION_CELLS = 2;
+      const GEN_EXPLOSION_DMG = 95;
+
+      const REPAIR_RADIUS_CELLS = 4.5;
+      const REPAIR_RATE_HP = 24;
+
+      function getDefaultColyseusUrl() {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+          return proto + window.location.host;
+        }
+        return 'ws://localhost:2567';
+      }
+
+      function getColyseusEndpoint() {
+        const el = document.getElementById('input-colyseus-url');
+        let raw = el ? el.value.trim() : '';
+        if (!raw) raw = getDefaultColyseusUrl();
+        if (raw.startsWith('http://')) raw = 'ws://' + raw.slice(7);
+        if (raw.startsWith('https://')) raw = 'wss://' + raw.slice(8);
+        if (!raw.startsWith('ws://') && !raw.startsWith('wss://')) {
+          raw = (raw.includes('localhost') || /^\d+\.\d+\.\d+\.\d+/.test(raw) ? 'ws://' : 'wss://') + raw;
+        }
+        return raw.replace(/\/+$/, '');
+      }
+
+      function getHttpHealthUrl() {
+        const wsUrl = getColyseusEndpoint();
+        if (wsUrl.startsWith('wss://')) return 'https://' + wsUrl.slice(6) + '/health';
+        return 'http://' + wsUrl.slice(5) + '/health';
+      }
+
+      const ITEMS = [
+        // Ряд 1 (8)
+        { id: 'frame', name: 'Каркас (1×1)', w: 1, h: 1, costC: 16, costI: 0, buildTime: 2.2, hp: 115, cat: 'struct', minCore: 1 },
+        { id: 'pillar', name: 'Колонна-опора (1×2)', w: 1, h: 2, costC: 28, costI: 0, buildTime: 3.0, hp: 260, cat: 'pillar', minCore: 1 },
+        { id: 'tri_bl', name: 'Угол ◣ (1×1)', w: 1, h: 1, costC: 14, costI: 0, buildTime: 2.0, hp: 95, cat: 'struct', minCore: 1 },
+        { id: 'tri_br', name: 'Угол ◢ (1×1)', w: 1, h: 1, costC: 14, costI: 0, buildTime: 2.0, hp: 95, cat: 'struct', minCore: 1 },
+        { id: 'tri_tl', name: 'Угол ◤ (1×1)', w: 1, h: 1, costC: 14, costI: 0, buildTime: 2.0, hp: 95, cat: 'struct', minCore: 1 },
+        { id: 'tri_tr', name: 'Угол ◥ (1×1)', w: 1, h: 1, costC: 14, costI: 0, buildTime: 2.0, hp: 95, cat: 'struct', minCore: 1 },
+        { id: 'generator', name: 'Генератор (2×2, +20⚡)', w: 2, h: 2, costC: 75, costI: 20, buildTime: 6.0, hp: 320, cat: 'generator', minCore: 1 },
+        { id: 'repair', name: 'Рем. станция (2×1, −8⚡)', w: 2, h: 1, costC: 85, costI: 30, buildTime: 6.5, hp: 240, energyDrain: 8, cat: 'repair', minCore: 3 },
+
+        // Ряд 2 (7)
+        { id: 'half_b', name: 'Плита низ (1×1)', w: 1, h: 1, costC: 12, costI: 0, buildTime: 1.8, hp: 85, cat: 'struct', minCore: 1 },
+        { id: 'half_l', name: 'Стена лев. (1×1)', w: 1, h: 1, costC: 12, costI: 0, buildTime: 1.8, hp: 85, cat: 'struct', minCore: 1 },
+        { id: 'half_r', name: 'Стена прав. (1×1)', w: 1, h: 1, costC: 12, costI: 0, buildTime: 1.8, hp: 85, cat: 'struct', minCore: 1 },
+        { id: 'mine', name: 'Шахта (1×1)', w: 1, h: 1, costC: 55, costI: 5, buildTime: 5.0, hp: 260, cat: 'mine', minCore: 1 },
+        {
+          id: 'med_gun',
+          name: 'Среднее орудие [Гр.1] (−10⚡)',
+          w: 2,
+          h: 2,
+          costC: 70,
+          costI: 15,
+          buildTime: 6.5,
+          hp: 340,
+          dmg: 28,
+          splashR: 52,
+          reload: 15.0,
+          energyDrain: 10,
+          speed: 760,
+          group: 1,
+          minAngle: -10,
+          maxAngle: 45,
+          cat: 'weapon',
+          minCore: 1
+        },
+        {
+          id: 'heavy_gun',
+          name: 'Тяжёлое орудие [Гр.2] (−30⚡)',
+          w: 3,
+          h: 2,
+          costC: 125,
+          costI: 45,
+          buildTime: 9.0,
+          hp: 520,
+          dmg: 62,
+          splashR: 78,
+          reload: 35.0,
+          energyDrain: 30,
+          speed: 850,
+          group: 2,
+          minAngle: -5,
+          maxAngle: 35,
+          cat: 'weapon',
+          minCore: 2
+        },
+        {
+          id: 'mortar',
+          name: 'Миномёт [Гр.3] (−25⚡)',
+          w: 2,
+          h: 3,
+          costC: 105,
+          costI: 35,
+          buildTime: 8.0,
+          hp: 410,
+          dmg: 54,
+          splashR: 88,
+          reload: 40.0,
+          energyDrain: 25,
+          speed: 630,
+          group: 3,
+          minAngle: 35,
+          maxAngle: 78,
+          cat: 'weapon',
+          minCore: 2
+        }
+      ];
+
+      function buildThumbSVG(item) {
+        const c = '#d97706';
+        const s = '#fbbf24';
+        let inner = '';
+        if (item.id === 'frame') {
+          inner = `<rect x="4" y="4" width="16" height="16" fill="none" stroke="${c}" stroke-width="2.2"/><line x1="4" y1="4" x2="20" y2="20" stroke="${s}" stroke-width="1.4"/><line x1="20" y1="4" x2="4" y2="20" stroke="${s}" stroke-width="1.4"/>`;
+        } else if (item.id === 'pillar') {
+          inner = `<rect x="8" y="3" width="8" height="18" fill="${c}" stroke="${s}" stroke-width="1.2"/><rect x="5" y="2" width="14" height="3" fill="${s}"/><rect x="5" y="19" width="14" height="3" fill="${s}"/>`;
+        } else if (item.id === 'tri_bl') {
+          inner = `<polygon points="4,4 4,20 20,20" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+        } else if (item.id === 'tri_br') {
+          inner = `<polygon points="20,4 4,20 20,20" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+        } else if (item.id === 'tri_tl') {
+          inner = `<polygon points="4,4 20,4 4,20" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+        } else if (item.id === 'tri_tr') {
+          inner = `<polygon points="4,4 20,4 20,20" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+        } else if (item.id === 'generator') {
+          inner = `<rect x="3" y="3" width="18" height="18" rx="2" fill="#334155" stroke="#38bdf8" stroke-width="1.8"/><circle cx="12" cy="12" r="4.5" fill="#0ea5e9"/>`;
+        } else if (item.id === 'repair') {
+          inner = `<rect x="2" y="9" width="20" height="10" rx="2" fill="#1e293b" stroke="#22c55e" stroke-width="1.8"/><path d="M12 11v6M9 14h6" stroke="#4ade80" stroke-width="2.2"/>`;
+        } else if (item.id === 'half_b') {
+          inner = `<rect x="4" y="12" width="16" height="8" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+        } else if (item.id === 'half_l') {
+          inner = `<rect x="4" y="4" width="8" height="16" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+        } else if (item.id === 'half_r') {
+          inner = `<rect x="12" y="4" width="8" height="16" fill="${c}" stroke="${s}" stroke-width="1.5"/>`;
+        } else if (item.id === 'mine') {
+          inner = `<rect x="4" y="5" width="16" height="15" fill="#78350f" stroke="#fbbf24" stroke-width="1.5"/><rect x="8" y="12" width="8" height="8" fill="#1e293b"/>`;
+        } else if (item.id === 'med_gun') {
+          inner = `<rect x="3" y="13" width="11" height="7" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/><line x1="11" y1="15" x2="21" y2="9" stroke="#f8fafc" stroke-width="3"/>`;
+        } else if (item.id === 'heavy_gun') {
+          inner = `<rect x="2" y="12" width="12" height="8" fill="#334155" stroke="#cbd5e1" stroke-width="1.2"/><line x1="12" y1="16" x2="22" y2="13" stroke="#f8fafc" stroke-width="4"/>`;
+        } else if (item.id === 'mortar') {
+          inner = `<rect x="5" y="13" width="11" height="7" fill="#334155" stroke="#f59e0b" stroke-width="1.2"/><line x1="10" y1="14" x2="18" y2="4" stroke="#fbbf24" stroke-width="5"/>`;
+        }
+        return `<svg viewBox="0 0 24 24" width="24" height="24">${inner}</svg>`;
+      }
+
+      // --- СЕТЕВОЕ СОСТОЯНИЕ (Colyseus) ---
+      let netMode = 'local';      // 'local' | 'host' | 'guest'
+      let myPlayerId = 1;         // 1 для host, 2 для guest
+      let colyseusClient = null;
+      let colyseusRoom = null;
+      let peerConnected = false;
+      let intentionalClose = false;
+      let currentRoomCode = '';
+      let pingMs = null;
+      let pingInterval = null;
+      let lastSyncSent = 0;
+      let lastDockHash = { 1: '', 2: '' };
+
+      // --- СОСТОЯНИЕ ИГРЫ ---
+      let matchDuration = 180;
+      let timeLeft = 180;
+      let devMode = false;
+      let gameRunning = false;
+      let lastTimestamp = 0;
+      let players = [];
+      let projectiles = [];
+      let explosions = [];
+      let muzzleFlashes = [];
+      let wind = 0;
+      let windTimer = 0;
+      let camZoom = 1;
+      let camOffsetX = 0;
+
+      function createPlayerState(id) {
+        return {
+          id,
+          copper: devMode ? 999999 : 100,
+          iron: devMode ? 999999 : 20,
+          damageDealt: 0,
+          core: {
+            x: 6,
+            y: 0,
+            w: 1,
+            h: 1,
+            level: 1,
+            hp: 900,
+            maxHp: 900,
+            upgTimer: 0,
+            upgMaxTime: 7.0
+          },
+          dugCells: [],
+          pillars: [],
+          blocks: [],
+          generators: [],
+          repairs: [],
+          mines: [],
+          weapons: [],
+          cursor: { x: id === 1 ? 4 : 4, y: 0 },
+          mode: 'cursor',
+          aimGroup: 1,
+          aimAngleDeg: 25,
+          selectedBuildIdx: 0,
+          toastTimer: 0
+        };
+      }
+
+      const screens = {
+        title: document.getElementById('screen-title'),
+        online: document.getElementById('screen-online'),
+        map: document.getElementById('screen-map'),
+        game: document.getElementById('screen-game')
+      };
+
+      function showScreen(name) {
+        Object.values(screens).forEach((s) => s.classList.remove('active'));
+        screens[name].classList.add('active');
+        if (name === 'title') drawTitleArt();
+        if (name === 'map') {
+          drawMapThumb();
+          updateMapScreenForRole();
+        }
+      }
+
+      function setNetStatus(text, type) {
+        const dot = document.getElementById('net-status-dot');
+        const txt = document.getElementById('net-status-text');
+        dot.className = 'status-dot' + (type ? ' ' + type : '');
+        txt.textContent = text;
+      }
+
+      function isConnected() {
+        return !!(colyseusRoom && peerConnected);
+      }
+
+      function clearNetTimers() {
+        if (pingInterval) {
+          clearInterval(pingInterval);
+          pingInterval = null;
+        }
+      }
+
+      function teardownNetwork() {
+        intentionalClose = true;
+        clearNetTimers();
+        if (colyseusRoom) {
+          try { colyseusRoom.leave(); } catch (_) {}
+          colyseusRoom = null;
+        }
+        colyseusClient = null;
+        peerConnected = false;
+        netMode = 'local';
+        myPlayerId = 1;
+        currentRoomCode = '';
+        pingMs = null;
+        document.getElementById('host-room-code').textContent = '----';
+        document.getElementById('btn-copy-code').disabled = true;
+        document.getElementById('btn-copy-link').disabled = true;
+        document.getElementById('hud-ping-badge').style.display = 'none';
+        document.getElementById('p1-you-tag').style.display = 'none';
+        document.getElementById('p2-you-tag').style.display = 'none';
+        intentionalClose = false;
+      }
+
+      function netSend(msg) {
+        if (!colyseusRoom) return;
+        try {
+          colyseusRoom.send('msg', msg);
+        } catch (_) {}
+      }
+
+      function startPingLoop() {
+        if (pingInterval) clearInterval(pingInterval);
+        pingInterval = setInterval(() => {
+          if (isConnected()) {
+            netSend({ t: 'ping', ts: performance.now() });
+          }
+        }, 2000);
+      }
+
+      function updatePingDisplay() {
+        const el = document.getElementById('hud-ping-badge');
+        if (netMode === 'local') {
+          el.style.display = 'none';
+          return;
+        }
+        el.style.display = 'block';
+        if (pingMs === null) {
+          el.textContent = 'ПИНГ: -- мс';
+          el.style.color = '#94a3b8';
+        } else {
+          el.textContent = `ПИНГ: ${pingMs} мс`;
+          el.style.color = pingMs < 80 ? '#4ade80' : (pingMs < 160 ? '#fbbf24' : '#f87171');
+        }
+      }
+
+      function updateMapScreenForRole() {
+        const ind = document.getElementById('map-mode-indicator');
+        const btnStart = document.getElementById('btn-start-match');
+        const waitBanner = document.getElementById('guest-wait-banner');
+        const btnMinus = document.getElementById('btn-time-minus');
+        const btnPlus = document.getElementById('btn-time-plus');
+        const chkDev = document.getElementById('chk-dev-mode');
+        const legendP2 = document.getElementById('legend-p2-local');
+        const codeTag = currentRoomCode ? ` • КОД ${currentRoomCode}` : '';
+
+        if (netMode === 'local') {
+          ind.textContent = '1 КЛАВИАТУРА (ЛОКАЛЬНО)';
+          ind.style.color = '#fbbf24';
+          btnStart.style.display = 'inline-block';
+          waitBanner.style.display = 'none';
+          btnMinus.disabled = false;
+          btnPlus.disabled = false;
+          chkDev.disabled = false;
+          legendP2.style.opacity = '1';
+        } else if (netMode === 'host') {
+          ind.textContent = `COLYSEUS • ВЫ ХОСТ (ИГРОК 1)${codeTag}`;
+          ind.style.color = '#4ade80';
+          btnStart.style.display = 'inline-block';
+          waitBanner.style.display = 'none';
+          btnMinus.disabled = false;
+          btnPlus.disabled = false;
+          chkDev.disabled = false;
+          legendP2.style.opacity = '0.45';
+        } else {
+          ind.textContent = `COLYSEUS • ВЫ ГОСТЬ (ИГРОК 2)${codeTag}`;
+          ind.style.color = '#38bdf8';
+          btnStart.style.display = 'none';
+          waitBanner.style.display = 'block';
+          btnMinus.disabled = true;
+          btnPlus.disabled = true;
+          chkDev.disabled = true;
+          legendP2.style.opacity = '0.45';
+        }
+      }
+
+      function onRoomDisposedOrPeerLeft(reasonText) {
+        if (intentionalClose) return;
+        peerConnected = false;
+        const wasInGame = gameRunning;
+        gameRunning = false;
+        if (wasInGame) {
+          showGameOver('СОПЕРНИК ОТКЛЮЧИЛСЯ', reasonText || 'Соединение с комнатой Colyseus прервано.');
+          document.getElementById('btn-restart').style.display = 'none';
+        } else if (screens.map.classList.contains('active') || screens.online.classList.contains('active')) {
+          teardownNetwork();
+          setNetStatus(reasonText || 'Соперник покинул комнату.', 'err');
+          showScreen('online');
+        }
+      }
+
+      function ensureColyseusReady(onReady) {
+        if (typeof window.Colyseus !== 'undefined') {
+          onReady();
+          return;
+        }
+        if (window.__colyseusError) {
+          setNetStatus('SDK Colyseus не загрузился. Запустите сервер (npm start) и откройте игру по его адресу http://localhost:2567', 'err');
+          return;
+        }
+        setNetStatus('Загрузка Colyseus SDK...', 'wait');
+        let waited = 0;
+        const check = setInterval(() => {
+          waited += 150;
+          if (typeof window.Colyseus !== 'undefined') {
+            clearInterval(check);
+            onReady();
+          } else if (window.__colyseusError || waited >= 6000) {
+            clearInterval(check);
+            setNetStatus('Colyseus SDK не загрузился. Откройте игру через запущенный сервер Colyseus (http://localhost:2567).', 'err');
+          }
+        }, 150);
+      }
+
+      function attachRoomHandlers(room, expectedRole) {
+        colyseusRoom = room;
+        netMode = expectedRole;
+        myPlayerId = expectedRole === 'host' ? 1 : 2;
+        currentRoomCode = room.roomId || room.id || currentRoomCode;
+
+        room.onMessage('role', (info) => {
+          if (info && info.role) {
+            netMode = info.role;
+            myPlayerId = info.playerId || (info.role === 'host' ? 1 : 2);
+            if (info.roomId) currentRoomCode = info.roomId;
+          }
+        });
+
+        room.onMessage('peer_ready', () => {
+          peerConnected = true;
+          setNetStatus(`Соперник подключился к комнате ${currentRoomCode}! Переход к подготовке...`, 'ok');
+          startPingLoop();
+          if (netMode === 'host') {
+            netSend({
+              t: 'lobby',
+              matchDuration,
+              devMode: document.getElementById('chk-dev-mode').checked
+            });
+          }
+          setTimeout(() => {
+            if (isConnected()) showScreen('map');
+          }, 250);
+        });
+
+        room.onMessage('msg', (data) => {
+          if (!data || typeof data !== 'object') return;
+          handleNetMessage(data);
+        });
+
+        room.onMessage('peer_left', () => {
+          onRoomDisposedOrPeerLeft('Соперник отключился от комнаты.');
+        });
+
+        room.onLeave(() => {
+          onRoomDisposedOrPeerLeft('Соединение с сервером Colyseus разорвано.');
+        });
+
+        room.onError((code, message) => {
+          setNetStatus(`Ошибка комнаты Colyseus (${code}): ${message || 'сбой'}`, 'err');
+        });
+      }
+
+      function createOnlineRoom() {
+        ensureColyseusReady(() => {
+          teardownNetwork();
+          const endpoint = getColyseusEndpoint();
+          setNetStatus(`Создаём комнату на ${endpoint}...`, 'wait');
+          try {
+            colyseusClient = new window.Colyseus.Client(endpoint);
+            colyseusClient.create('forts', {})
+              .then((room) => {
+                attachRoomHandlers(room, 'host');
+                document.getElementById('host-room-code').textContent = currentRoomCode;
+                document.getElementById('btn-copy-code').disabled = false;
+                document.getElementById('btn-copy-link').disabled = false;
+                setNetStatus(`Комната ${currentRoomCode} создана на Colyseus! Отправьте код другу и ждите подключения...`, 'wait');
+              })
+              .catch((err) => {
+                setNetStatus(`Не удалось подключиться к ${endpoint}: ${err.message || err}. Проверьте, запущен ли сервер (npm start).`, 'err');
+              });
+          } catch (err) {
+            setNetStatus(`Ошибка адреса сервера: ${err.message || err}`, 'err');
+          }
+        });
+      }
+
+      function joinOnlineRoom() {
+        const raw = document.getElementById('input-room-code').value.trim();
+        const code = raw.replace(/[^a-zA-Z0-9_-]/g, '');
+        if (code.length < 3) {
+          setNetStatus('Введите код комнаты (4 цифры), который прислал друг.', 'err');
+          return;
+        }
+        ensureColyseusReady(() => {
+          teardownNetwork();
+          currentRoomCode = code;
+          const endpoint = getColyseusEndpoint();
+          setNetStatus(`Подключаемся к комнате ${code} на ${endpoint}...`, 'wait');
+          try {
+            colyseusClient = new window.Colyseus.Client(endpoint);
+            colyseusClient.joinById(code, {})
+              .then((room) => {
+                attachRoomHandlers(room, 'guest');
+                setNetStatus(`Вошли в комнату ${code}! Ожидание синхронизации...`, 'wait');
+              })
+              .catch((err) => {
+                const msg = String(err && err.message ? err.message : err);
+                if (msg.includes('not found') || msg.includes('404')) {
+                  setNetStatus(`Комната ${code} не найдена на сервере. Проверьте код у друга.`, 'err');
+                } else if (msg.includes('locked') || msg.includes('full')) {
+                  setNetStatus(`Комната ${code} уже заполнена (2/2 игрока).`, 'err');
+                } else {
+                  setNetStatus(`Ошибка подключения к ${endpoint}: ${msg}`, 'err');
+                }
+              });
+          } catch (err) {
+            setNetStatus(`Ошибка адреса сервера: ${err.message || err}`, 'err');
+          }
+        });
+      }
+
+      function testColyseusServer() {
+        const url = getHttpHealthUrl();
+        setNetStatus(`Проверяем сервер ${url}...`, 'wait');
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = setTimeout(() => { if (controller) controller.abort(); }, 6000);
+        fetch(url, { mode: 'cors', signal: controller ? controller.signal : undefined })
+          .then((r) => r.json())
+          .then((data) => {
+            clearTimeout(timer);
+            setNetStatus(`Сервер Colyseus РАБОТАЕТ! (статус: ${data.status || 'ok'}) — можно создавать комнату.`, 'ok');
+          })
+          .catch(() => {
+            clearTimeout(timer);
+            setNetStatus(`Сервер по адресу ${url} не отвечает. Убедитесь, что сервер запущен (npm start) или ссылка верная.`, 'err');
+          });
+      }
+
+      function copyTextToClipboard(text, btnEl, defaultLabel) {
+        if (!text) return;
+        const done = () => {
+          btnEl.textContent = 'СКОПИРОВАНО!';
+          setTimeout(() => { btnEl.textContent = defaultLabel; }, 1500);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(() => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            done();
+          });
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          done();
+        }
+      }
+
+      // Сериализация состояния игры от Хоста Гостю
+      function serializePlayer(p) {
+        return {
+          id: p.id,
+          copper: p.copper,
+          iron: p.iron,
+          damageDealt: p.damageDealt,
+          core: p.core,
+          dugCells: p.dugCells,
+          pillars: p.pillars,
+          blocks: p.blocks,
+          generators: p.generators,
+          repairs: p.repairs.map((r) => ({
+            uid: r.uid,
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+            hp: r.hp,
+            maxHp: r.maxHp,
+            energyDrain: r.energyDrain,
+            buildTimer: r.buildTimer,
+            buildMaxTime: r.buildMaxTime,
+            spentC: r.spentC,
+            spentI: r.spentI,
+            targetBox: r.target ? { x: r.target.x, y: r.target.y, w: r.target.w || 1, h: r.target.h || 1 } : null
+          })),
+          mines: p.mines,
+          weapons: p.weapons,
+          cursor: p.cursor,
+          mode: p.mode,
+          aimGroup: p.aimGroup,
+          aimAngleDeg: p.aimAngleDeg,
+          selectedBuildIdx: p.selectedBuildIdx
+        };
+      }
+
+      function sendStateSnapshot() {
+        if (netMode !== 'host' || !isConnected()) return;
+        netSend({
+          t: 'state',
+          timeLeft,
+          wind,
+          devMode,
+          players: [serializePlayer(players[0]), serializePlayer(players[1])],
+          projectiles
+        });
+      }
+
+      function handleNetMessage(msg) {
+        if (msg.t === 'ping') {
+          netSend({ t: 'pong', ts: msg.ts });
+          return;
+        }
+        if (msg.t === 'pong') {
+          pingMs = Math.max(1, Math.round(performance.now() - msg.ts));
+          updatePingDisplay();
+          return;
+        }
+        if (msg.t === 'lobby' && netMode === 'guest') {
+          matchDuration = msg.matchDuration;
+          timerDisplay.textContent = formatTime(matchDuration);
+          document.getElementById('chk-dev-mode').checked = !!msg.devMode;
+          return;
+        }
+        if (msg.t === 'start' && netMode === 'guest') {
+          matchDuration = msg.matchDuration;
+          devMode = !!msg.devMode;
+          document.getElementById('chk-dev-mode').checked = devMode;
+          startMatchAsGuest();
+          return;
+        }
+        if (msg.t === 'back_to_map') {
+          gameRunning = false;
+          document.getElementById('gameover-modal').classList.add('hidden');
+          showScreen('map');
+          return;
+        }
+        if (msg.t === 'key' && netMode === 'host' && gameRunning) {
+          processUnifiedPlayerKey(players[1], msg.code, !!msg.shift);
+          sendStateSnapshot();
+          return;
+        }
+        if (msg.t === 'dock_pick' && netMode === 'host' && gameRunning) {
+          if (typeof msg.idx === 'number' && msg.idx >= 0 && msg.idx < ITEMS.length) {
+            players[1].selectedBuildIdx = msg.idx;
+            sendStateSnapshot();
+          }
+          return;
+        }
+        if (msg.t === 'toast' && netMode === 'guest') {
+          const p = players[msg.pid - 1];
+          if (p) showToast(p, msg.text, true);
+          return;
+        }
+        if (msg.t === 'fx' && netMode === 'guest') {
+          if (msg.flash) muzzleFlashes.push(msg.flash);
+          if (msg.explosion) explosions.push(msg.explosion);
+          return;
+        }
+        if (msg.t === 'gameover' && netMode === 'guest') {
+          gameRunning = false;
+          showGameOver(msg.title, msg.desc);
+          return;
+        }
+        if (msg.t === 'state' && netMode === 'guest') {
+          timeLeft = msg.timeLeft;
+          if (wind !== msg.wind) {
+            wind = msg.wind;
+            updateWindUI();
+          }
+          devMode = msg.devMode;
+          const prevToast = players.length === 2 ? [players[0].toastTimer, players[1].toastTimer] : [0, 0];
+          players = msg.players.map((sp, i) => ({ ...sp, toastTimer: prevToast[i] || 0 }));
+          projectiles = msg.projectiles || [];
+          updateModeBadges();
+          updateHUD();
+
+          const p2 = players[1];
+          const dock2 = document.getElementById('p2-build-dock');
+          if (p2.mode === 'build') {
+            dock2.classList.remove('hidden');
+            renderBuildDock(p2);
+          } else {
+            dock2.classList.add('hidden');
+          }
+          return;
+        }
+      }
+
+      // --- КНОПКИ НАВИГАЦИИ ---
+      const colyseusInput = document.getElementById('input-colyseus-url');
+      colyseusInput.value = getDefaultColyseusUrl();
+
+      document.getElementById('btn-to-local').addEventListener('click', () => {
+        teardownNetwork();
+        showScreen('map');
+      });
+
+      document.getElementById('btn-to-online').addEventListener('click', () => {
+        teardownNetwork();
+        setNetStatus('Выберите: создать комнату или подключиться к другу.', '');
+        showScreen('online');
+      });
+
+      document.getElementById('btn-online-back').addEventListener('click', () => {
+        teardownNetwork();
+        showScreen('title');
+      });
+
+      document.getElementById('btn-create-room').addEventListener('click', createOnlineRoom);
+      document.getElementById('btn-join-room').addEventListener('click', joinOnlineRoom);
+      document.getElementById('btn-test-srv').addEventListener('click', testColyseusServer);
+      document.getElementById('btn-net-reset').addEventListener('click', () => {
+        teardownNetwork();
+        setNetStatus('Сеть сброшена. Можно создать комнату или подключиться заново.', '');
+      });
+
+      document.getElementById('input-room-code').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') joinOnlineRoom();
+      });
+
+      document.getElementById('btn-copy-code').addEventListener('click', (e) => {
+        copyTextToClipboard(currentRoomCode, e.currentTarget, 'КОПИРОВАТЬ КОД');
+      });
+
+      document.getElementById('btn-copy-link').addEventListener('click', (e) => {
+        if (!currentRoomCode) return;
+        const base = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+          ? `${window.location.origin}${window.location.pathname}`
+          : getHttpHealthUrl().replace(/\/health$/, '/');
+        const inviteUrl = `${base}?room=${encodeURIComponent(currentRoomCode)}`;
+        copyTextToClipboard(inviteUrl, e.currentTarget, 'КОПИРОВАТЬ ССЫЛКУ');
+      });
+
+      document.getElementById('btn-back-title').addEventListener('click', () => {
+        if (netMode !== 'local') {
+          teardownNetwork();
+          showScreen('online');
+        } else {
+          showScreen('title');
+        }
+      });
+
+      const timerDisplay = document.getElementById('timer-display');
+      function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function syncLobbySettings() {
+        if (netMode === 'host') {
+          netSend({
+            t: 'lobby',
+            matchDuration,
+            devMode: document.getElementById('chk-dev-mode').checked
+          });
+        }
+      }
+
+      document.getElementById('btn-time-minus').addEventListener('click', () => {
+        if (netMode === 'guest') return;
+        matchDuration = Math.max(60, matchDuration - 30);
+        timerDisplay.textContent = formatTime(matchDuration);
+        syncLobbySettings();
+      });
+
+      document.getElementById('btn-time-plus').addEventListener('click', () => {
+        if (netMode === 'guest') return;
+        matchDuration = Math.min(900, matchDuration + 30);
+        timerDisplay.textContent = formatTime(matchDuration);
+        syncLobbySettings();
+      });
+
+      document.getElementById('chk-dev-mode').addEventListener('change', syncLobbySettings);
+
+      document.getElementById('btn-start-match').addEventListener('click', () => {
+        if (netMode === 'guest') return;
+        startMatch();
+      });
+
+      document.getElementById('btn-restart').addEventListener('click', () => {
+        if (netMode === 'guest') return;
+        startMatch();
+      });
+
+      document.getElementById('btn-to-menu').addEventListener('click', () => {
+        gameRunning = false;
+        document.getElementById('gameover-modal').classList.add('hidden');
+        if (netMode === 'host' && isConnected()) {
+          netSend({ t: 'back_to_map' });
+          showScreen('map');
+        } else if (netMode === 'guest' && isConnected()) {
+          showScreen('map');
+        } else {
+          teardownNetwork();
+          showScreen('map');
+        }
+      });
+
+      document.getElementById('btn-exit-match').addEventListener('click', () => {
+        gameRunning = false;
+        if (netMode !== 'local') {
+          if (netMode === 'host' && isConnected()) {
+            netSend({ t: 'back_to_map' });
+            showScreen('map');
+            return;
+          }
+          teardownNetwork();
+          showScreen('online');
+          return;
+        }
+        showScreen('map');
+      });
+
+      [1, 2].forEach((pid) => {
+        document.getElementById(`p${pid}-build-dock`).addEventListener('click', (e) => {
+          if (!gameRunning) return;
+          const card = e.target.closest('.dock-card');
+          if (!card) return;
+          const idx = Number(card.dataset.idx);
+          if (isNaN(idx)) return;
+          if (netMode === 'guest') {
+            if (pid === 2) netSend({ t: 'dock_pick', idx });
+            return;
+          }
+          if (netMode === 'host' && pid !== 1) return;
+          const p = players[pid - 1];
+          if (p) {
+            p.selectedBuildIdx = idx;
+            renderBuildDock(p);
+          }
+        });
+      });
+
+      function rollWind() {
+        wind = Number(((Math.random() * 2 - 1) * 100).toFixed(1));
+        windTimer = 18.0;
+        updateWindUI();
+      }
+
+      function updateWindUI() {
+        const valEl = document.getElementById('wind-value');
+        const fillEl = document.getElementById('wind-bar-fill');
+        const arrow = wind > 0.5 ? '→' : wind < -0.5 ? '←' : '•';
+        valEl.textContent = `${arrow} ${Math.abs(wind).toFixed(0)}`;
+        const pct = Math.min(50, Math.abs(wind) / 2);
+        if (wind >= 0) {
+          fillEl.style.left = '50%';
+          fillEl.style.width = `${pct}%`;
+        } else {
+          fillEl.style.left = `${50 - pct}%`;
+          fillEl.style.width = `${pct}%`;
+        }
+      }
+
+      function prepareMatchUI() {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+        document.getElementById('hud-dev-badge').style.display = devMode ? 'block' : 'none';
+        document.getElementById('gameover-modal').classList.add('hidden');
+        document.getElementById('btn-restart').style.display = netMode === 'guest' ? 'none' : 'inline-block';
+        document.getElementById('p1-build-dock').classList.add('hidden');
+        document.getElementById('p2-build-dock').classList.add('hidden');
+        document.getElementById('p1-you-tag').style.display = netMode === 'host' ? 'inline-block' : 'none';
+        document.getElementById('p2-you-tag').style.display = netMode === 'guest' ? 'inline-block' : 'none';
+        updatePingDisplay();
+      }
+
+      function startMatch() {
+        devMode = document.getElementById('chk-dev-mode').checked;
+        players = [createPlayerState(1), createPlayerState(2)];
+        projectiles = [];
+        explosions = [];
+        muzzleFlashes = [];
+        timeLeft = matchDuration;
+        camZoom = 1;
+        camOffsetX = 0;
+        lastDockHash = { 1: '', 2: '' };
+        gameRunning = true;
+        lastTimestamp = performance.now();
+        rollWind();
+        prepareMatchUI();
+
+        if (netMode === 'host') {
+          netSend({ t: 'start', matchDuration, devMode });
+          sendStateSnapshot();
+        }
+
+        renderBuildDock(players[0]);
+        renderBuildDock(players[1]);
+        updateModeBadges();
+        updateHUD();
+        showScreen('game');
+        requestAnimationFrame(gameLoop);
+      }
+
+      function startMatchAsGuest() {
+        players = [createPlayerState(1), createPlayerState(2)];
+        projectiles = [];
+        explosions = [];
+        muzzleFlashes = [];
+        timeLeft = matchDuration;
+        camZoom = 1;
+        camOffsetX = 0;
+        lastDockHash = { 1: '', 2: '' };
+        gameRunning = true;
+        lastTimestamp = performance.now();
+        prepareMatchUI();
+        updateWindUI();
+        updateModeBadges();
+        updateHUD();
+        showScreen('game');
+        requestAnimationFrame(gameLoop);
+      }
+
+      function showToast(player, msg, fromRemote = false) {
+        if (netMode === 'host' && player.id === 2 && !fromRemote) {
+          netSend({ t: 'toast', pid: 2, text: msg });
+          return;
+        }
+        if (netMode === 'guest' && player.id !== 2) return;
+        const el = document.getElementById(`p${player.id}-toast`);
+        el.textContent = msg;
+        el.classList.add('visible');
+        player.toastTimer = 2.2;
+      }
+
+      function getMinX(player) {
+        return player.core.level >= 3 ? -EXTRA_COLS : 0;
+      }
+
+      function rectToScreen(playerId, gx, gy, w = 1, h = 1) {
+        const originX = playerId === 1 ? P1_ORIGIN_X : P2_ORIGIN_X;
+        const visualLeftCol = playerId === 1 ? gx : BASE_COLS - gx - w;
+        const x = originX + visualLeftCol * CELL;
+        const y = GROUND_Y - (gy + h) * CELL;
+        const pw = w * CELL;
+        const ph = h * CELL;
+        return { x, y, w: pw, h: ph, cx: x + pw / 2, cy: y + ph / 2 };
+      }
+
+      function isDugCell(player, gx, gy) {
+        return player.dugCells.some((c) => c.x === gx && c.y === gy);
+      }
+
+      function getPillarAt(player, gx, gy) {
+        for (const p of player.pillars) {
+          if (gx >= p.x && gx < p.x + p.w && gy >= p.y && gy < p.y + p.h) {
+            return p;
+          }
+        }
+        return null;
+      }
+
+      function hasPillarDirectlyBelow(player, gx, gy) {
+        for (const p of player.pillars) {
+          if (p.buildTimer > 0) continue;
+          const topY = p.y + p.h - 1;
+          if (gx >= p.x && gx < p.x + p.w && topY === gy - 1) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function hasNearbyPillarForUnderground(player, gx, gy) {
+        for (const p of player.pillars) {
+          if (p.buildTimer > 0) continue;
+          const overlapsX = p.x + p.w - 1 >= gx - 2 && p.x <= gx + 2;
+          const coversDepth = gy >= p.y - 1 && gy <= p.y + p.h;
+          if (overlapsX && coversDepth) return true;
+        }
+        return false;
+      }
+
+      function getOccupantAt(player, gx, gy) {
+        if (gx === player.core.x && gy === player.core.y) return { kind: 'core', obj: player.core };
+
+        for (const b of player.blocks) {
+          if (gx >= b.x && gx < b.x + b.w && gy >= b.y && gy < b.y + b.h) {
+            return { kind: 'block', obj: b };
+          }
+        }
+        for (const g of player.generators) {
+          if (gx >= g.x && gx < g.x + g.w && gy >= g.y && gy < g.y + g.h) {
+            return { kind: 'generator', obj: g };
+          }
+        }
+        for (const r of player.repairs) {
+          if (gx >= r.x && gx < r.x + r.w && gy >= r.y && gy < r.y + r.h) {
+            return { kind: 'repair', obj: r };
+          }
+        }
+        for (const m of player.mines) {
+          if (gx >= m.x && gx < m.x + m.w && gy >= m.y && gy < m.y + m.h) {
+            return { kind: 'mine', obj: m };
+          }
+        }
+        for (const w of player.weapons) {
+          if (gx >= w.x && gx < w.x + w.w && gy >= w.y && gy < w.y + w.h) {
+            return { kind: 'weapon', obj: w };
+          }
+        }
+
+        if (gy < 0) {
+          if (isDugCell(player, gx, gy)) return null;
+          return { kind: 'ground' };
+        }
+        return null;
+      }
+
+      function isSupportOccupant(occ) {
+        if (!occ) return false;
+        return (
+          occ.kind === 'block' ||
+          occ.kind === 'core' ||
+          occ.kind === 'generator' ||
+          occ.kind === 'mine' ||
+          occ.kind === 'repair' ||
+          occ.kind === 'weapon' ||
+          occ.kind === 'ground'
+        );
+      }
+
+      function hasColumnSupportAt(player, gx, gy) {
+        const below = getOccupantAt(player, gx, gy - 1);
+        if (isSupportOccupant(below)) return true;
+        if (hasPillarDirectlyBelow(player, gx, gy)) return true;
+        return false;
+      }
+
+      function getEnergyStats(player) {
+        const coreEnergy = player.core.level >= 3 ? 32 : (player.core.level === 2 ? 20 : 12);
+        const genEnergy = player.generators.filter((g) => g.buildTimer <= 0).length * 20;
+        const maxEnergy = coreEnergy + genEnergy;
+
+        const blockDrain = player.blocks.length * 0.2;
+        const weaponDrain = player.weapons.reduce((s, w) => s + (w.energyDrain || 0), 0);
+        const repairDrain = player.repairs.reduce((s, r) => s + (r.energyDrain || 0), 0);
+        const usedEnergy = Number((blockDrain + weaponDrain + repairDrain).toFixed(1));
+        return { usedEnergy, maxEnergy };
+      }
+
+      function isWeaponPoweredByGenerator(player, wObj) {
+        if (devMode) return true;
+        const wRect = rectToScreen(player.id, wObj.x, wObj.y, wObj.w, wObj.h);
+        const halfDiag = wRect.w / 2;
+
+        const cRect = rectToScreen(player.id, player.core.x, player.core.y, 1, 1);
+        if (Math.hypot(wRect.cx - cRect.cx, wRect.cy - cRect.cy) <= CORE_MINI_GEN_RADIUS_CELLS * CELL + halfDiag) {
+          return true;
+        }
+
+        const maxGenDist = GEN_RADIUS_CELLS * CELL;
+        for (const g of player.generators) {
+          if (g.buildTimer > 0) continue;
+          const gRect = rectToScreen(player.id, g.x, g.y, g.w, g.h);
+          if (Math.hypot(wRect.cx - gRect.cx, wRect.cy - gRect.cy) <= maxGenDist + halfDiag) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function checkWeaponLimits(player, weaponType) {
+        if (devMode) return { ok: true };
+        const coreLvl = player.core.level;
+        const medCount = player.weapons.filter((w) => w.type === 'med_gun').length;
+        const heavyOrMortarCount = player.weapons.filter((w) => w.type === 'heavy_gun' || w.type === 'mortar').length;
+        const totalWeapons = player.weapons.length;
+
+        if (coreLvl === 1) {
+          if (weaponType !== 'med_gun') return { ok: false, reason: 'Тяжёлые и мортиры — с 2 ур. ядра' };
+          if (medCount >= 4) return { ok: false, reason: 'Лимит 4 средних орудия на 1 ур. ядра' };
+          return { ok: true };
+        }
+
+        if (coreLvl === 2) {
+          if (weaponType === 'med_gun') {
+            if (heavyOrMortarCount > 0 && medCount >= 2) return { ok: false, reason: 'При тяжёлых/мортирах — макс. 2 средних' };
+            if (medCount >= 6) return { ok: false, reason: 'Лимит 6 средних орудий на 2 ур. ядра' };
+            return { ok: true };
+          } else {
+            if (heavyOrMortarCount >= 2) return { ok: false, reason: 'Макс. 2 тяжёлых/мортиры' };
+            if (medCount > 2) return { ok: false, reason: 'Уберите лишние средние (макс. 2 с тяжёлыми)' };
+            if (totalWeapons >= 4) return { ok: false, reason: 'Достигнут лимит орудий' };
+            return { ok: true };
+          }
+        }
+
+        if (weaponType === 'med_gun') {
+          if (medCount >= 6) return { ok: false, reason: 'Лимит 6 средних орудий на 3 ур. ядра' };
+          return { ok: true };
+        }
+        if (heavyOrMortarCount >= 4) return { ok: false, reason: 'Лимит 4 тяжёлых/мортиры на 3 ур. ядра' };
+        return { ok: true };
+      }
+
+      function checkGeneratorLimit(player) {
+        if (devMode) return { ok: true };
+        const maxGen = player.core.level >= 3 ? 5 : (player.core.level === 2 ? 3 : 1);
+        if (player.generators.length >= maxGen) {
+          return { ok: false, reason: `Лимит генераторов для ур.${player.core.level}: ${maxGen}` };
+        }
+        return { ok: true };
+      }
+
+      function isWithinBuildBounds(player, gx, gy, w, h) {
+        return gx >= getMinX(player) && gx + w <= BASE_COLS && gy >= -2 && gy + h <= ROWS;
+      }
+
+      function canPlacePillar(player, gx, gy, w, h) {
+        if (!isWithinBuildBounds(player, gx, gy, w, h)) return { ok: false, reason: 'Вне зоны постройки' };
+        for (let dx = 0; dx < w; dx++) {
+          for (let dy = 0; dy < h; dy++) {
+            const cellY = gy + dy;
+            if (cellY < 0 && !isDugCell(player, gx + dx, cellY)) return { ok: false, reason: 'Сначала выкопайте землю' };
+            if (getPillarAt(player, gx + dx, cellY)) return { ok: false, reason: 'Здесь уже стоит колонна' };
+          }
+        }
+        return { ok: true };
+      }
+
+      function canPlaceStructure(player, gx, gy, w, h, material) {
+        if (!isWithinBuildBounds(player, gx, gy, w, h)) return { ok: false, reason: 'Вне зоны постройки' };
+        for (let dx = 0; dx < w; dx++) {
+          for (let dy = 0; dy < h; dy++) {
+            const occ = getOccupantAt(player, gx + dx, gy + dy);
+            if (occ && occ.kind !== 'ground') return { ok: false, reason: 'Клетка занята' };
+            if (gy + dy < 0 && !isDugCell(player, gx + dx, gy + dy)) return { ok: false, reason: 'Сначала выкопайте землю' };
+          }
+        }
+
+        if (gy < 0) {
+          for (let dx = 0; dx < w; dx++) {
+            if (gy <= -2 && !hasNearbyPillarForUnderground(player, gx + dx, gy)) {
+              return { ok: false, reason: 'Нужна колонна рядом (в радиусе 2 кл.)' };
+            }
+          }
+          return { ok: true };
+        }
+
+        if (gy === 0) {
+          for (let dx = 0; dx < w; dx++) {
+            if (!hasColumnSupportAt(player, gx + dx, 0)) return { ok: false, reason: 'Нет опоры на уровне земли' };
+            if (isDugCell(player, gx + dx, -2) && !hasNearbyPillarForUnderground(player, gx + dx, -1)) {
+              return { ok: false, reason: 'Под участком выкопано 2 кл. — нужна колонна' };
+            }
+          }
+          return { ok: true };
+        }
+
+        let hasDirectSupportBelow = false;
+        for (let dx = 0; dx < w; dx++) {
+          if (hasColumnSupportAt(player, gx + dx, gy)) hasDirectSupportBelow = true;
+        }
+        if (hasDirectSupportBelow) return { ok: true };
+
+        const maxOverhang = material === 'copper' ? 2 : 1;
+        const hasContiguousSupport = (startX, step) => {
+          for (let dist = 1; dist <= maxOverhang; dist++) {
+            const cx = startX + step * dist;
+            if (cx < getMinX(player) || cx >= BASE_COLS) return false;
+            const occ = getOccupantAt(player, cx, gy);
+            if (!isSupportOccupant(occ) || occ.kind === 'ground') return false;
+            if (hasColumnSupportAt(player, cx, gy)) return true;
+          }
+          return false;
+        };
+
+        if (hasContiguousSupport(gx, -1) || hasContiguousSupport(gx + w - 1, 1)) return { ok: true };
+
+        const left = getOccupantAt(player, gx - 1, gy);
+        const right = getOccupantAt(player, gx + w, gy);
+        if (!isSupportOccupant(left) && !isSupportOccupant(right)) {
+          return { ok: false, reason: 'Нужна опора (нельзя в воздухе)' };
+        }
+
+        return {
+          ok: false,
+          reason: material === 'copper' ? 'Выступ меди макс. 2 клетки' : 'Выступ железа макс. 1 клетка'
+        };
+      }
+
+      function canPlaceMulti(player, gx, gy, w, h, mustBeOnGround = false) {
+        if (!isWithinBuildBounds(player, gx, gy, w, h)) return { ok: false, reason: 'Вне зоны постройки' };
+        if (mustBeOnGround && gy !== 0) return { ok: false, reason: 'Шахту можно строить только на земле' };
+        for (let dx = 0; dx < w; dx++) {
+          for (let dy = 0; dy < h; dy++) {
+            const occ = getOccupantAt(player, gx + dx, gy + dy);
+            if (occ && occ.kind !== 'ground') return { ok: false, reason: 'Место занято' };
+            if (gy + dy < 0 && !isDugCell(player, gx + dx, gy + dy)) return { ok: false, reason: 'Сначала выкопайте землю' };
+          }
+        }
+
+        if (gy < 0) {
+          for (let dx = 0; dx < w; dx++) {
+            if (gy <= -2 && !hasNearbyPillarForUnderground(player, gx + dx, gy)) {
+              return { ok: false, reason: 'Нужна колонна рядом (2 кл.) для постройки внизу' };
+            }
+          }
+          return { ok: true };
+        }
+
+        for (let dx = 0; dx < w; dx++) {
+          if (!hasColumnSupportAt(player, gx + dx, gy)) return { ok: false, reason: 'Нужна полная опора под основанием' };
+          if (gy === 0 && isDugCell(player, gx + dx, -2) && !hasNearbyPillarForUnderground(player, gx + dx, -1)) {
+            return { ok: false, reason: 'Под участком выкопано 2 кл. — нужна колонна' };
+          }
+        }
+        return { ok: true };
+      }
+
+      function checkPlacementForItem(player, item, gx, gy) {
+        if (!devMode && player.core.level < item.minCore) return { ok: false, reason: `Нужен ${item.minCore} ур. ядра` };
+        if (item.cat === 'pillar') return canPlacePillar(player, gx, gy, item.w, item.h);
+        if (item.cat === 'struct') return canPlaceStructure(player, gx, gy, item.w, item.h, 'copper');
+        if (item.cat === 'generator') {
+          const lim = checkGeneratorLimit(player);
+          return lim.ok ? canPlaceMulti(player, gx, gy, item.w, item.h) : lim;
+        }
+        if (item.cat === 'repair') return canPlaceMulti(player, gx, gy, item.w, item.h);
+        if (item.cat === 'mine') return canPlaceMulti(player, gx, gy, item.w, item.h, true);
+        const lim = checkWeaponLimits(player, item.id);
+        return lim.ok ? canPlaceMulti(player, gx, gy, item.w, item.h) : lim;
+      }
+
+      function checkCollapse(player) {
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (let i = player.blocks.length - 1; i >= 0; i--) {
+            const removed = player.blocks.splice(i, 1)[0];
+            const ok = canPlaceStructure(player, removed.x, removed.y, removed.w, removed.h, removed.mat === 'copper' ? 'copper' : 'iron').ok;
+            if (!ok) changed = true;
+            else player.blocks.splice(i, 0, removed);
+          }
+          for (let i = player.generators.length - 1; i >= 0; i--) {
+            const removed = player.generators.splice(i, 1)[0];
+            if (!canPlaceMulti(player, removed.x, removed.y, removed.w, removed.h).ok) changed = true;
+            else player.generators.splice(i, 0, removed);
+          }
+          for (let i = player.repairs.length - 1; i >= 0; i--) {
+            const removed = player.repairs.splice(i, 1)[0];
+            if (!canPlaceMulti(player, removed.x, removed.y, removed.w, removed.h).ok) changed = true;
+            else player.repairs.splice(i, 0, removed);
+          }
+          for (let i = player.mines.length - 1; i >= 0; i--) {
+            const removed = player.mines.splice(i, 1)[0];
+            if (!canPlaceMulti(player, removed.x, removed.y, removed.w, removed.h, true).ok) changed = true;
+            else player.mines.splice(i, 0, removed);
+          }
+          for (let i = player.weapons.length - 1; i >= 0; i--) {
+            const removed = player.weapons.splice(i, 1)[0];
+            if (!canPlaceMulti(player, removed.x, removed.y, removed.w, removed.h).ok) changed = true;
+            else player.weapons.splice(i, 0, removed);
+          }
+        }
+      }
+
+      // --- НАВОДКА И ЗАЛП (СТАРОЕ УПРАВЛЕНИЕ) ---
+      function getCursorWeapon(player) {
+        return player.weapons.find(
+          (w) => player.cursor.x >= w.x && player.cursor.x < w.x + w.w && player.cursor.y >= w.y && player.cursor.y < w.y + w.h
+        ) || null;
+      }
+
+      function cycleWeaponTarget(player, step) {
+        if (player.weapons.length === 0) return;
+        let idx = player.weapons.findIndex(
+          (w) => player.cursor.x >= w.x && player.cursor.x < w.x + w.w && player.cursor.y >= w.y && player.cursor.y < w.y + w.h
+        );
+        if (idx === -1) idx = 0;
+        else idx = (idx + step + player.weapons.length) % player.weapons.length;
+        const target = player.weapons[idx];
+        player.cursor.x = target.x;
+        player.cursor.y = target.y;
+        player.aimGroup = target.group;
+        player.aimAngleDeg = target.angleDeg;
+        updateModeBadges();
+      }
+
+      function adjustWeaponAim(player, deltaDeg) {
+        const target = getCursorWeapon(player);
+        if (target) {
+          target.angleDeg = Math.max(target.minAngle, Math.min(target.maxAngle, target.angleDeg + deltaDeg));
+          player.aimAngleDeg = target.angleDeg;
+        } else {
+          player.aimAngleDeg = Math.max(-10, Math.min(78, player.aimAngleDeg + deltaDeg));
+        }
+        updateModeBadges();
+      }
+
+      function spawnMuzzleFlash(flash) {
+        muzzleFlashes.push(flash);
+        if (netMode === 'host') netSend({ t: 'fx', flash });
+      }
+
+      function spawnExplosion(ex) {
+        explosions.push(ex);
+        if (netMode === 'host') netSend({ t: 'fx', explosion: ex });
+      }
+
+      function fireGroup(player, groupNum) {
+        const grp = groupNum || player.aimGroup;
+        player.aimGroup = grp;
+        const stats = getEnergyStats(player);
+        if (!devMode && stats.usedEnergy > stats.maxEnergy) {
+          showToast(player, 'Не хватает энергии для залпа!');
+          return;
+        }
+
+        const list = player.weapons.filter((w) => w.group === grp && w.buildTimer <= 0 && w.cd <= 0);
+        if (list.length === 0) {
+          showToast(player, `Группа ${grp}: нет готовых орудий`);
+          return;
+        }
+
+        const poweredList = list.filter((w) => isWeaponPoweredByGenerator(player, w));
+        if (poweredList.length === 0) {
+          showToast(player, 'Орудия вне радиуса генератора (5.5 кл.) / ядра (4 кл.)!');
+          return;
+        }
+
+        const dir = player.id === 1 ? 1 : -1;
+        const accuracyFactor = 0.8 + Math.random() * 0.15;
+
+        for (const wObj of poweredList) {
+          const rect = rectToScreen(player.id, wObj.x, wObj.y, wObj.w, wObj.h);
+          const pivotX = rect.cx;
+          const pivotY = rect.y + rect.h - 20;
+
+          const clampedDeg = Math.max(wObj.minAngle, Math.min(wObj.maxAngle, wObj.angleDeg));
+          const shotDeg = clampedDeg * accuracyFactor + (Math.random() - 0.5) * 3;
+          const rad = (shotDeg * Math.PI) / 180;
+          const barrelLen = wObj.type === 'heavy_gun' ? 46 : wObj.type === 'mortar' ? 38 : 34;
+
+          const muzzleX = pivotX + Math.cos(rad) * barrelLen * dir;
+          const muzzleY = pivotY - Math.sin(rad) * barrelLen;
+
+          projectiles.push({
+            ownerId: player.id,
+            x: muzzleX,
+            y: muzzleY,
+            vx: Math.cos(rad) * wObj.speed * dir,
+            vy: -Math.sin(rad) * wObj.speed,
+            dmg: wObj.dmg,
+            splashR: wObj.splashR,
+            kind: wObj.type
+          });
+
+          spawnMuzzleFlash({
+            x: muzzleX,
+            y: muzzleY,
+            angle: dir === 1 ? -rad : Math.PI + rad,
+            size: wObj.type === 'heavy_gun' ? 34 : (wObj.type === 'mortar' ? 28 : 22),
+            life: 0.18,
+            maxLife: 0.18
+          });
+
+          wObj.cd = devMode ? Math.min(1.0, wObj.reload) : wObj.reload;
+
+          const drift = (Math.random() > 0.5 ? 1 : -1) * (1 + Math.random() * 3);
+          wObj.angleDeg = Math.round(Math.max(wObj.minAngle, Math.min(wObj.maxAngle, wObj.angleDeg + drift)));
+        }
+
+        const curW = getCursorWeapon(player);
+        if (curW) player.aimAngleDeg = curW.angleDeg;
+        updateModeBadges();
+      }
+
+      function getUpgradeInfo(player, gx, gy) {
+        const occ = getOccupantAt(player, gx, gy);
+        if (!occ) return null;
+        if (occ.kind === 'core') {
+          if (player.core.upgTimer > 0) return { ok: false, text: 'Ядро улучшается...' };
+          if (player.core.level === 1) return { ok: true, text: 'Ядро 1→2: 140м 40ж' };
+          if (player.core.level === 2) return { ok: true, text: 'Ядро 2→3: 260м 90ж' };
+          return { ok: false, text: 'Ядро макс. (3 ур.)' };
+        }
+        if (occ.kind === 'mine') {
+          const m = occ.obj;
+          if (m.buildTimer > 0 || m.upgTimer > 0) return { ok: false, text: 'Работа идёт...' };
+          if (m.level >= 2) return { ok: false, text: 'Шахта макс. (2 ур.)' };
+          return { ok: true, text: 'Шахта 1→2: 85м 20ж' };
+        }
+        if (occ.kind === 'block') {
+          const b = occ.obj;
+          if (b.buildTimer > 0 || b.upgTimer > 0) return { ok: false, text: 'Работа идёт...' };
+          if (b.type === 'frame') {
+            if (b.mat === 'copper') return { ok: true, text: 'Железо: 15ж' };
+            if (b.mat === 'iron') return { ok: true, text: 'Броня: 25ж' };
+            return { ok: false, text: 'Макс. броня' };
+          }
+          if (b.mat === 'copper') return { ok: true, text: 'Железо: 15ж' };
+          return { ok: false, text: 'Уже железо' };
+        }
+        return null;
+      }
+
+      function handlePlayerAction(player) {
+        if (!gameRunning) return;
+
+        if (player.mode === 'aim') {
+          fireGroup(player, player.aimGroup);
+          return;
+        }
+
+        const { x: gx, y: gy } = player.cursor;
+
+        // Разборка / копка
+        if (player.mode === 'demolish') {
+          const occ = getOccupantAt(player, gx, gy);
+          if (occ && occ.kind === 'core') {
+            showToast(player, 'Главный блок нельзя разобрать');
+            return;
+          }
+          const refundAndRemove = (list, obj, label) => {
+            const idx = list.indexOf(obj);
+            if (idx !== -1) {
+              const it = list[idx];
+              if (!devMode) {
+                player.copper += Math.round(it.spentC / 3);
+                player.iron += Math.round(it.spentI / 3);
+              }
+              list.splice(idx, 1);
+              checkCollapse(player);
+              showToast(player, label);
+              return true;
+            }
+            return false;
+          };
+
+          if (occ && occ.kind === 'block' && refundAndRemove(player.blocks, occ.obj, 'Разобрано (1/3)')) return;
+          if (occ && occ.kind === 'generator' && refundAndRemove(player.generators, occ.obj, 'Генератор разобран (1/3)')) return;
+          if (occ && occ.kind === 'repair' && refundAndRemove(player.repairs, occ.obj, 'Рем. станция разобрана (1/3)')) return;
+          if (occ && occ.kind === 'mine' && refundAndRemove(player.mines, occ.obj, 'Шахта разобрана (1/3)')) return;
+          if (occ && occ.kind === 'weapon' && refundAndRemove(player.weapons, occ.obj, 'Орудие разобрано (1/3)')) return;
+
+          const pil = getPillarAt(player, gx, gy);
+          if (pil && refundAndRemove(player.pillars, pil, 'Колонна убрана (1/3)')) return;
+
+          if (gx >= getMinX(player) && gx < BASE_COLS && (gy === -1 || gy === -2) && !isDugCell(player, gx, gy)) {
+            if (gx === player.core.x && gy === -1) {
+              showToast(player, 'Нельзя подкапывать землю под ядром!');
+              return;
+            }
+            if (gy === -2 && !isDugCell(player, gx, -1)) {
+              showToast(player, 'Сначала выкопайте верхний слой');
+              return;
+            }
+            player.dugCells.push({ x: gx, y: gy });
+            checkCollapse(player);
+            showToast(player, 'Земля выкопана');
+            return;
+          }
+          showToast(player, 'Нечего разбирать или копать');
+          return;
+        }
+
+        // Улучшение
+        if (player.mode === 'upgrade') {
+          const occ = getOccupantAt(player, gx, gy);
+          if (!occ || occ.kind === 'ground') {
+            showToast(player, 'Наведите на объект');
+            return;
+          }
+
+          if (occ.kind === 'core') {
+            if (player.core.upgTimer > 0) return showToast(player, 'Ядро уже улучшается');
+            if (player.core.level === 1) {
+              if (!devMode && (player.copper < 140 || player.iron < 40)) return showToast(player, 'Улучшение ядра до 2 ур.: 140м + 40ж');
+              if (!devMode) { player.copper -= 140; player.iron -= 40; }
+              player.core.upgTimer = devMode ? 0.5 : 7.0;
+              player.core.upgMaxTime = player.core.upgTimer;
+              player.core.targetLevel = 2;
+              showToast(player, 'Улучшение главного блока до 2 ур...');
+            } else if (player.core.level === 2) {
+              if (!devMode && (player.copper < 260 || player.iron < 90)) return showToast(player, 'Улучшение ядра до 3 ур.: 260м + 90ж');
+              if (!devMode) { player.copper -= 260; player.iron -= 90; }
+              player.core.upgTimer = devMode ? 0.5 : 10.0;
+              player.core.upgMaxTime = player.core.upgTimer;
+              player.core.targetLevel = 3;
+              showToast(player, 'Улучшение главного блока до 3 ур...');
+            } else {
+              return showToast(player, 'Ядро уже максимального 3 уровня');
+            }
+            return;
+          }
+
+          if (occ.kind === 'mine') {
+            const m = occ.obj;
+            if (m.buildTimer > 0) return showToast(player, 'Шахта ещё строится');
+            if (m.level >= 2) return showToast(player, 'Шахта уже 2 уровня');
+            if (m.upgTimer > 0) return showToast(player, 'Шахта улучшается');
+            if (!devMode && (player.copper < 85 || player.iron < 20)) return showToast(player, 'Улучшение шахты: 85м + 20ж');
+            if (!devMode) {
+              player.copper -= 85; player.iron -= 20;
+              m.spentC += 85; m.spentI += 20;
+            }
+            m.upgTimer = devMode ? 0.5 : 5.0;
+            m.upgMaxTime = m.upgTimer;
+            showToast(player, 'Улучшение шахты до 2 ур...');
+            return;
+          }
+
+          if (occ.kind === 'block') {
+            const b = occ.obj;
+            if (b.buildTimer > 0 || b.upgTimer > 0) return showToast(player, 'Работа уже идёт');
+            if (b.type === 'frame') {
+              if (b.mat === 'copper') {
+                if (!devMode && player.iron < 15) return showToast(player, 'Нужно 15 железа');
+                if (!devMode) { player.iron -= 15; b.spentI += 15; }
+                b.upgTimer = devMode ? 0.4 : 3.2;
+                b.upgMaxTime = b.upgTimer;
+                b.targetMat = 'iron';
+                b.targetHp = 260;
+              } else if (b.mat === 'iron') {
+                if (!devMode && player.iron < 25) return showToast(player, 'Нужно 25 железа');
+                if (!devMode) { player.iron -= 25; b.spentI += 25; }
+                b.upgTimer = devMode ? 0.4 : 4.0;
+                b.upgMaxTime = b.upgTimer;
+                b.targetMat = 'iron_solid';
+                b.targetHp = 460;
+              } else {
+                showToast(player, 'Макс. уровень блока');
+              }
+            } else {
+              if (b.mat === 'copper') {
+                if (!devMode && player.iron < 15) return showToast(player, 'Нужно 15 железа');
+                if (!devMode) { player.iron -= 15; b.spentI += 15; }
+                b.upgTimer = devMode ? 0.4 : 3.5;
+                b.upgMaxTime = b.upgTimer;
+                b.targetMat = 'iron';
+                b.targetHp = Math.round(b.maxHp * 1.9);
+              } else {
+                showToast(player, 'Уже из железа');
+              }
+            }
+          }
+          return;
+        }
+
+        // Стройка
+        if (player.mode === 'build') {
+          const item = ITEMS[player.selectedBuildIdx];
+          const check = checkPlacementForItem(player, item, gx, gy);
+          if (!check.ok) return showToast(player, check.reason);
+
+          if (!devMode && (player.copper < item.costC || player.iron < item.costI)) {
+            return showToast(player, `Нужно: ${item.costC}м / ${item.costI}ж`);
+          }
+
+          const bTime = devMode ? 0.2 : item.buildTime;
+          if (!devMode) {
+            player.copper -= item.costC;
+            player.iron -= item.costI;
+          }
+
+          if (item.cat === 'pillar') {
+            player.pillars.push({
+              uid: Math.random(), x: gx, y: gy, w: item.w, h: item.h,
+              hp: item.hp, maxHp: item.hp, buildTimer: bTime, buildMaxTime: bTime,
+              spentC: item.costC, spentI: item.costI
+            });
+          } else if (item.cat === 'struct') {
+            player.blocks.push({
+              uid: Math.random(), type: item.id, mat: 'copper', x: gx, y: gy, w: item.w, h: item.h,
+              hp: item.hp, maxHp: item.hp, buildTimer: bTime, buildMaxTime: bTime,
+              upgTimer: 0, upgMaxTime: 0, spentC: item.costC, spentI: item.costI
+            });
+          } else if (item.cat === 'generator') {
+            player.generators.push({
+              uid: Math.random(), x: gx, y: gy, w: item.w, h: item.h,
+              hp: item.hp, maxHp: item.hp, buildTimer: bTime, buildMaxTime: bTime,
+              spentC: item.costC, spentI: item.costI
+            });
+          } else if (item.cat === 'repair') {
+            player.repairs.push({
+              uid: Math.random(), x: gx, y: gy, w: item.w, h: item.h,
+              hp: item.hp, maxHp: item.hp, energyDrain: item.energyDrain,
+              buildTimer: bTime, buildMaxTime: bTime, target: null,
+              spentC: item.costC, spentI: item.costI
+            });
+          } else if (item.cat === 'mine') {
+            player.mines.push({
+              uid: Math.random(), x: gx, y: gy, w: item.w, h: item.h, level: 1,
+              hp: item.hp, maxHp: item.hp, buildTimer: bTime, buildMaxTime: bTime,
+              upgTimer: 0, upgMaxTime: 0, spentC: item.costC, spentI: item.costI
+            });
+          } else if (item.cat === 'weapon') {
+            const initAngle = Math.max(item.minAngle, Math.min(item.maxAngle, player.aimAngleDeg));
+            player.weapons.push({
+              uid: Math.random(), type: item.id, group: item.group, x: gx, y: gy, w: item.w, h: item.h,
+              hp: item.hp, maxHp: item.hp, cd: 0, reload: item.reload, dmg: item.dmg,
+              splashR: item.splashR, speed: item.speed, energyDrain: item.energyDrain,
+              minAngle: item.minAngle, maxAngle: item.maxAngle, angleDeg: initAngle,
+              buildTimer: bTime, buildMaxTime: bTime, spentC: item.costC, spentI: item.costI
+            });
+          }
+          renderBuildDock(player);
+        }
+      }
+
+      function setPlayerMode(player, newMode, groupNum) {
+        player.mode = newMode;
+        if (groupNum) player.aimGroup = groupNum;
+        const canShowDock = netMode === 'local' || player.id === myPlayerId;
+        const dock = document.getElementById(`p${player.id}-build-dock`);
+        if (newMode === 'build' && canShowDock) {
+          dock.classList.remove('hidden');
+          renderBuildDock(player);
+        } else if (canShowDock) {
+          dock.classList.add('hidden');
+        }
+        if (newMode === 'aim') {
+          cycleWeaponTarget(player, 0);
+        }
+        updateModeBadges();
+      }
+
+      function updateModeBadges() {
+        const groupNames = { 1: 'Среднее', 2: 'Тяжёлое', 3: 'Миномёт' };
+        const modeLabels = {
+          cursor: 'Курсор',
+          build: 'Стройка',
+          upgrade: 'Улучшение',
+          demolish: 'Разборка'
+        };
+        for (const p of players) {
+          const badge = document.getElementById(`p${p.id}-mode-badge`);
+          const angleBadge = document.getElementById(`p${p.id}-angle-badge`);
+          const isEnemyInOnline = netMode !== 'local' && p.id !== myPlayerId;
+          if (isEnemyInOnline) {
+            badge.textContent = 'Соперник';
+            badge.style.color = '#94a3b8';
+            angleBadge.textContent = 'Скрыто';
+            continue;
+          }
+          const curW = getCursorWeapon(p);
+          const shownAngle = curW ? curW.angleDeg : p.aimAngleDeg;
+          if (p.mode === 'aim') {
+            badge.textContent = `Наводка: ${groupNames[p.aimGroup]}`;
+            badge.style.color = '#fb923c';
+          } else {
+            badge.textContent = modeLabels[p.mode];
+            badge.style.color = p.mode === 'demolish' ? '#f87171' : '#fbbf24';
+          }
+          angleBadge.textContent = `Угол: ${shownAngle}°`;
+        }
+      }
+
+      function renderBuildDock(player) {
+        if (netMode !== 'local' && player.id !== myPlayerId) return;
+        const dock = document.getElementById(`p${player.id}-build-dock`);
+        const item = ITEMS[player.selectedBuildIdx];
+        const placement = checkPlacementForItem(player, item, player.cursor.x, player.cursor.y);
+        const hasRes = devMode || (player.copper >= item.costC && player.iron >= item.costI);
+
+        let statusText = 'Готово к постройке';
+        let statusErr = false;
+        if (!placement.ok) {
+          statusText = placement.reason;
+          statusErr = true;
+        } else if (!hasRes) {
+          statusText = `Не хватает ресурсов (${item.costC}м ${item.costI}ж)`;
+          statusErr = true;
+        }
+
+        const hash = `${player.selectedBuildIdx}|${player.core.level}|${statusText}|${statusErr}|${devMode}`;
+        if (lastDockHash[player.id] === hash) return;
+        lastDockHash[player.id] = hash;
+
+        const row1 = ITEMS.slice(0, 8);
+        const row2 = ITEMS.slice(8, 15);
+
+        const renderCard = (it, idx) => {
+          const active = idx === player.selectedBuildIdx ? 'active' : '';
+          const locked = !devMode && player.core.level < it.minCore ? 'locked' : '';
+          const costStr = it.costI > 0 ? `${it.costC}м ${it.costI}ж` : `${it.costC}м`;
+          return `
+            <div class="dock-card ${active} ${locked}" data-idx="${idx}" title="${it.name}">
+              <div class="dock-thumb">${buildThumbSVG(it)}</div>
+              <div class="dock-price">${costStr}</div>
+            </div>
+          `;
+        };
+
+        dock.innerHTML = `
+          <div class="dock-header">
+            <span class="dock-item-title">${item.name}</span>
+            <span class="dock-status ${statusErr ? 'err' : ''}">${statusText}</span>
+          </div>
+          <div class="dock-rows">
+            <div class="dock-row">${row1.map((it, i) => renderCard(it, i)).join('')}</div>
+            <div class="dock-row">${row2.map((it, i) => renderCard(it, i + 8)).join('')}</div>
+          </div>
+        `;
+      }
+
+      // Унифицированная обработка WASD + Q E T C R 1 2 3 F для любого игрока (в онлайне и для P1 локально)
+      function processUnifiedPlayerKey(player, code, shiftKey) {
+        const isP2 = player.id === 2;
+        switch (code) {
+          case 'KeyW':
+          case 'ArrowUp':
+            if (player.mode === 'aim') adjustWeaponAim(player, 2);
+            else {
+              player.cursor.y = Math.min(ROWS - 1, player.cursor.y + 1);
+              if (player.mode === 'build') renderBuildDock(player);
+            }
+            break;
+          case 'KeyS':
+          case 'ArrowDown':
+            if (player.mode === 'aim') adjustWeaponAim(player, -2);
+            else {
+              player.cursor.y = Math.max(-2, player.cursor.y - 1);
+              if (player.mode === 'build') renderBuildDock(player);
+            }
+            break;
+          case 'KeyA':
+          case 'ArrowLeft':
+            if (player.mode === 'aim') cycleWeaponTarget(player, -1);
+            else {
+              // Визуально ВЛЕВО: для P1 это x-1, для P2 (зеркальный берег) это x+1
+              player.cursor.x = isP2
+                ? Math.min(BASE_COLS - 1, player.cursor.x + 1)
+                : Math.max(getMinX(player), player.cursor.x - 1);
+              if (player.mode === 'build') renderBuildDock(player);
+            }
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            if (player.mode === 'aim') cycleWeaponTarget(player, 1);
+            else {
+              // Визуально ВПРАВО: для P1 это x+1, для P2 (зеркальный берег) это x-1
+              player.cursor.x = isP2
+                ? Math.max(getMinX(player), player.cursor.x - 1)
+                : Math.min(BASE_COLS - 1, player.cursor.x + 1);
+              if (player.mode === 'build') renderBuildDock(player);
+            }
+            break;
+          case 'KeyQ':
+            if (player.mode !== 'build') {
+              setPlayerMode(player, 'build');
+            } else {
+              const delta = shiftKey ? -1 : 1;
+              player.selectedBuildIdx = (player.selectedBuildIdx + delta + ITEMS.length) % ITEMS.length;
+              renderBuildDock(player);
+            }
+            break;
+          case 'KeyE':
+            setPlayerMode(player, 'upgrade');
+            break;
+          case 'KeyT':
+            setPlayerMode(player, 'demolish');
+            break;
+          case 'KeyC':
+            setPlayerMode(player, 'aim');
+            break;
+          case 'KeyR':
+            setPlayerMode(player, 'cursor');
+            break;
+          case 'Digit1':
+            fireGroup(player, 1);
+            break;
+          case 'Digit2':
+            fireGroup(player, 2);
+            break;
+          case 'Digit3':
+            fireGroup(player, 3);
+            break;
+          case 'KeyF':
+            handlePlayerAction(player);
+            break;
+        }
+      }
+
+      // --- КЛАВИАТУРА ---
+      const ONLINE_KEYS = new Set([
+        'KeyW', 'KeyS', 'KeyA', 'KeyD',
+        'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+        'KeyQ', 'KeyE', 'KeyT', 'KeyC', 'KeyR', 'KeyF',
+        'Digit1', 'Digit2', 'Digit3'
+      ]);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (!gameRunning) return;
+
+        // ОНЛАЙН-РЕЖИМ: оба игрока управляют своей базой через WASD + Q/E/T/C/F/R + 1/2/3
+        if (netMode === 'host') {
+          if (ONLINE_KEYS.has(e.code)) {
+            if (e.code.startsWith('Arrow')) e.preventDefault();
+            processUnifiedPlayerKey(players[0], e.code, e.shiftKey);
+            sendStateSnapshot();
+          }
+          return;
+        }
+
+        if (netMode === 'guest') {
+          if (ONLINE_KEYS.has(e.code)) {
+            if (e.code.startsWith('Arrow')) e.preventDefault();
+            netSend({ t: 'key', code: e.code, shift: e.shiftKey });
+          }
+          return;
+        }
+
+        // ЛОКАЛЬНЫЙ РЕЖИМ (2 игрока на 1 клавиатуре — старое управление)
+        const p1 = players[0];
+        const p2 = players[1];
+
+        if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyT', 'KeyC', 'KeyR', 'KeyF', 'Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
+          processUnifiedPlayerKey(p1, e.code, e.shiftKey);
+        }
+
+        switch (e.code) {
+          case 'ArrowUp':
+            e.preventDefault();
+            if (p2.mode === 'aim') adjustWeaponAim(p2, 2);
+            else {
+              p2.cursor.y = Math.min(ROWS - 1, p2.cursor.y + 1);
+              if (p2.mode === 'build') renderBuildDock(p2);
+            }
+            break;
+          case 'ArrowDown':
+            e.preventDefault();
+            if (p2.mode === 'aim') adjustWeaponAim(p2, -2);
+            else {
+              p2.cursor.y = Math.max(-2, p2.cursor.y - 1);
+              if (p2.mode === 'build') renderBuildDock(p2);
+            }
+            break;
+          case 'ArrowLeft':
+            e.preventDefault();
+            if (p2.mode === 'aim') cycleWeaponTarget(p2, -1);
+            else {
+              p2.cursor.x = Math.min(BASE_COLS - 1, p2.cursor.x + 1);
+              if (p2.mode === 'build') renderBuildDock(p2);
+            }
+            break;
+          case 'ArrowRight':
+            e.preventDefault();
+            if (p2.mode === 'aim') cycleWeaponTarget(p2, 1);
+            else {
+              p2.cursor.x = Math.max(getMinX(p2), p2.cursor.x - 1);
+              if (p2.mode === 'build') renderBuildDock(p2);
+            }
+            break;
+          case 'Numpad1':
+            if (p2.mode !== 'build') {
+              setPlayerMode(p2, 'build');
+            } else {
+              const delta = e.shiftKey ? -1 : 1;
+              p2.selectedBuildIdx = (p2.selectedBuildIdx + delta + ITEMS.length) % ITEMS.length;
+              renderBuildDock(p2);
+            }
+            break;
+          case 'Numpad2':
+            setPlayerMode(p2, 'upgrade');
+            break;
+          case 'Numpad4':
+            setPlayerMode(p2, 'demolish');
+            break;
+          case 'Numpad6':
+            setPlayerMode(p2, 'aim');
+            break;
+          case 'Numpad3':
+            setPlayerMode(p2, 'cursor');
+            break;
+          case 'Numpad7':
+            fireGroup(p2, 1);
+            break;
+          case 'Numpad8':
+            fireGroup(p2, 2);
+            break;
+          case 'Numpad9':
+            fireGroup(p2, 3);
+            break;
+          case 'NumpadAdd':
+            handlePlayerAction(p2);
+            break;
+        }
+      });
+
+      function getResourceRates(player) {
+        if (devMode) return { cRate: 999, iRate: 999 };
+        let cRate = 2.0;
+        let iRate = 0.2;
+        for (const m of player.mines) {
+          if (m.buildTimer > 0 || m.hp <= 0) continue;
+          if (m.level === 1) cRate += 2.2;
+          else { cRate += 3.5; iRate += 0.8; }
+        }
+        return { cRate, iRate };
+      }
+
+      function updateHUD() {
+        for (const p of players) {
+          const rates = getResourceRates(p);
+          const en = getEnergyStats(p);
+          document.getElementById(`p${p.id}-core-lvl`).textContent = p.core.level;
+          document.getElementById(`p${p.id}-copper`).textContent = devMode ? '∞' : Math.floor(p.copper);
+          document.getElementById(`p${p.id}-iron`).textContent = devMode ? '∞' : Math.floor(p.iron);
+          document.getElementById(`p${p.id}-copper-rate`).textContent = devMode ? '+∞' : `+${rates.cRate.toFixed(1)}/с`;
+          document.getElementById(`p${p.id}-iron-rate`).textContent = devMode ? '+∞' : `+${rates.iRate.toFixed(1)}/с`;
+          document.getElementById(`p${p.id}-energy-used`).textContent = en.usedEnergy.toFixed(1);
+          document.getElementById(`p${p.id}-energy-max`).textContent = devMode ? '∞' : en.maxEnergy;
+
+          const enBox = document.getElementById(`p${p.id}-energy-box`);
+          enBox.classList.toggle('overload', !devMode && en.usedEnergy > en.maxEnergy);
+        }
+        document.getElementById('hud-timer').textContent = formatTime(Math.ceil(timeLeft));
+      }
+
+      // --- ОТРИСОВКА ---
+      function drawTitleArt() {
+        const canvas = document.getElementById('title-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#0284c7');
+        sky.addColorStop(0.6, '#38bdf8');
+        sky.addColorStop(1, '#bae6fd');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.moveTo(0, 650);
+        ctx.lineTo(780, 650);
+        ctx.lineTo(940, 900);
+        ctx.lineTo(0, 900);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#4d7c0f';
+        ctx.fillRect(0, 642, 785, 16);
+
+        const drawFortBlock = (x, y, w, h, fill, stroke) => {
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 4;
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeRect(x, y, w, h);
+          ctx.fillStyle = '#94a3b8';
+          const bolts = [[x + 10, y + 10], [x + w - 10, y + 10], [x + 10, y + h - 10], [x + w - 10, y + h - 10]];
+          bolts.forEach(([bx, by]) => {
+            ctx.beginPath();
+            ctx.arc(bx, by, 5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        };
+
+        drawFortBlock(160, 450, 170, 195, '#3f6212', '#1a2e05');
+        drawFortBlock(330, 390, 190, 255, '#334155', '#0f172a');
+        drawFortBlock(220, 250, 160, 145, '#475569', '#0f172a');
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(295, 250);
+        ctx.lineTo(295, 185);
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(255, 178, 80, 14);
+
+        const drawMuzzleBlast = (mx, my, scale) => {
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.scale(scale, scale);
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(75, -28);
+          ctx.lineTo(55, 0);
+          ctx.lineTo(95, 10);
+          ctx.lineTo(50, 22);
+          ctx.lineTo(70, 42);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+
+        ctx.save();
+        ctx.translate(380, 315);
+        ctx.rotate(-0.22);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(0, -14, 130, 28);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(0, -14, 130, 28);
+        ctx.restore();
+        drawMuzzleBlast(505, 286, 1.15);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(515, 455, 95, 22);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(515, 455, 95, 22);
+        drawMuzzleBlast(610, 466, 0.9);
+
+        ctx.save();
+        ctx.translate(520, 575);
+        ctx.rotate(0.15);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(0, -16, 110, 32);
+        ctx.strokeRect(0, -16, 110, 32);
+        ctx.restore();
+        drawMuzzleBlast(630, 592, 1.0);
+
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(170, 640, 68, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(170, 640, 40, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawMapThumb() {
+        const canvas = document.getElementById('map-thumb');
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(0, 0, 480, 270);
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(0, 215, 480, 55);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(0, 185, 185, 85);
+        ctx.fillRect(295, 185, 185, 85);
+      }
+
+      const gameCanvas = document.getElementById('game-canvas');
+      const ctx = gameCanvas.getContext('2d');
+
+      function drawBackground() {
+        const skyGrad = ctx.createLinearGradient(-600, 0, -600, GROUND_Y);
+        skyGrad.addColorStop(0, '#60a5fa');
+        skyGrad.addColorStop(0.55, '#bae6fd');
+        skyGrad.addColorStop(1, '#dcfce7');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(-700, -350, W + 1400, H + 700);
+
+        const snowPeaks = [
+          { x: 520, y: 155, w: 230 },
+          { x: 780, y: 120, w: 280 },
+          { x: 1050, y: 150, w: 240 }
+        ];
+        snowPeaks.forEach((p) => {
+          ctx.fillStyle = '#93c5fd';
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(p.x - p.w / 2, 430);
+          ctx.lineTo(p.x, p.y);
+          ctx.lineTo(p.x + p.w / 2, 430);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.w * 0.2, p.y + 85);
+          ctx.lineTo(p.x, p.y + 68);
+          ctx.lineTo(p.x + p.w * 0.2, p.y + 85);
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        ctx.fillStyle = '#64748b';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(110, 440);
+        ctx.lineTo(260, 145);
+        ctx.lineTo(395, 250);
+        ctx.lineTo(490, 440);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(1120, 440);
+        ctx.lineTo(1285, 165);
+        ctx.lineTo(1450, 440);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.beginPath();
+        ctx.ellipse(660, 320, 130, 26, 0, 0, Math.PI * 2);
+        ctx.ellipse(940, 340, 150, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#22c55e';
+        ctx.strokeStyle = '#14532d';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-700, 430);
+        ctx.quadraticCurveTo(420, 370, 800, 445);
+        ctx.quadraticCurveTo(1180, 375, W + 700, 420);
+        ctx.lineTo(W + 700, H + 350);
+        ctx.lineTo(-700, H + 350);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const drawPine = (px, py, s, col) => {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = '#14532d';
+          ctx.lineWidth = 2;
+          for (let tier = 0; tier < 3; tier++) {
+            const ty = py - tier * 14 * s;
+            const tw = (22 - tier * 4) * s;
+            ctx.beginPath();
+            ctx.moveTo(px - tw, ty);
+            ctx.lineTo(px, ty - 22 * s);
+            ctx.lineTo(px + tw, ty);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        };
+        [95, 145, 580, 625, 980, 1030, 1475, 1525].forEach((tx, idx) => {
+          drawPine(tx, 435 + (idx % 2) * 12, 0.85, idx % 2 === 0 ? '#16a34a' : '#15803d');
+        });
+
+        const waterGrad = ctx.createLinearGradient(0, WATER_Y, 0, H + 250);
+        waterGrad.addColorStop(0, '#06b6d4');
+        waterGrad.addColorStop(1, '#0369a1');
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(450, WATER_Y, 700, H - WATER_Y + 350);
+
+        drawShore(players[0], true);
+        drawShore(players[1], false);
+      }
+
+      function drawShore(player, isLeft) {
+        const expanded = player && player.core.level >= 3;
+        ctx.save();
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        if (isLeft) {
+          ctx.moveTo(-700, GROUND_Y);
+          ctx.lineTo(P1_ORIGIN_X + BASE_COLS * CELL, GROUND_Y);
+          ctx.quadraticCurveTo(540, GROUND_Y + 60, 540, H + 350);
+          ctx.lineTo(-700, H + 350);
+        } else {
+          ctx.moveTo(W + 700, GROUND_Y);
+          ctx.lineTo(P2_ORIGIN_X, GROUND_Y);
+          ctx.quadraticCurveTo(W - 540, GROUND_Y + 60, W - 540, H + 350);
+          ctx.lineTo(W + 700, H + 350);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if (expanded) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 6]);
+          const exPos = isLeft
+            ? P1_ORIGIN_X - EXTRA_COLS * CELL
+            : P2_ORIGIN_X + BASE_COLS * CELL;
+          ctx.strokeRect(exPos, GROUND_Y - ROWS * CELL, EXTRA_COLS * CELL, ROWS * CELL);
+          ctx.setLineDash([]);
+        }
+
+        if (player) {
+          for (const c of player.dugCells) {
+            const rect = rectToScreen(player.id, c.x, c.y, 1, 1);
+            ctx.fillStyle = '#291506';
+            ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+            ctx.strokeStyle = '#451a03';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawHpBar(x, y, w, hp, maxHp) {
+        if (hp >= maxHp) return;
+        const pct = Math.max(0, hp / maxHp);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(x, y - 6, w, 4);
+        ctx.fillStyle = pct > 0.4 ? '#22c55e' : '#ef4444';
+        ctx.fillRect(x, y - 6, w * pct, 4);
+      }
+
+      function drawProgressBar(x, y, w, timer, maxTimer, color) {
+        if (!maxTimer || timer <= 0) return;
+        const pct = 1 - timer / maxTimer;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(x, y + 2, w, 5);
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y + 2, w * pct, 5);
+      }
+
+      function drawPillar(player, p) {
+        const rect = rectToScreen(player.id, p.x, p.y, p.w, p.h);
+
+        ctx.save();
+        ctx.globalAlpha = p.buildTimer > 0 ? 0.55 : 1.0;
+        ctx.fillStyle = '#92400e';
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(rect.x + 8, rect.y + 4, rect.w - 16, rect.h - 8);
+        ctx.strokeRect(rect.x + 8, rect.y + 4, rect.w - 16, rect.h - 8);
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(rect.x + 2, rect.y + 1, rect.w - 4, 8);
+        ctx.strokeRect(rect.x + 2, rect.y + 1, rect.w - 4, 8);
+
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(rect.x + 3, rect.y + rect.h - 9, rect.w - 6, 8);
+        ctx.strokeRect(rect.x + 3, rect.y + rect.h - 9, rect.w - 6, 8);
+
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(rect.cx, rect.y + 9);
+        ctx.lineTo(rect.cx, rect.y + rect.h - 9);
+        ctx.stroke();
+        ctx.restore();
+
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, p.buildTimer, p.buildMaxTime, '#4ade80');
+        drawHpBar(rect.x, rect.y, rect.w, p.hp, p.maxHp);
+      }
+
+      function drawCore(player, timeSec, isHovered) {
+        const rect = rectToScreen(player.id, player.core.x, player.core.y, 1, 1);
+
+        if (isHovered) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(rect.cx, rect.cy, CORE_MINI_GEN_RADIUS_CELLS * CELL, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.12)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.fillStyle = player.core.level === 3 ? '#4c1d95' : (player.core.level === 2 ? '#1e3a8a' : '#334155');
+        ctx.strokeStyle = player.core.level === 3 ? '#c084fc' : '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.fillRect(rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 4);
+        ctx.strokeRect(rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 4);
+
+        ctx.translate(rect.cx, rect.cy);
+        ctx.rotate(timeSec * (1.5 + player.core.level * 0.4));
+        ctx.fillStyle = player.core.level === 3 ? '#e879f9' : '#fbbf24';
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+          ctx.lineTo(Math.cos(a + 0.2) * 6, Math.sin(a + 0.2) * 6);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        if (player.core.upgTimer > 0) {
+          drawProgressBar(rect.x + 2, rect.y + rect.h - 6, rect.w - 4, player.core.upgTimer, player.core.upgMaxTime, '#38bdf8');
+        }
+        drawHpBar(rect.x + 2, rect.y + 2, rect.w - 4, player.core.hp, player.core.maxHp);
+      }
+
+      function drawGenerator(player, g, isHovered) {
+        const rect = rectToScreen(player.id, g.x, g.y, g.w, g.h);
+
+        if (isHovered) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(rect.cx, rect.cy, GEN_RADIUS_CELLS * CELL, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.globalAlpha = g.buildTimer > 0 ? 0.55 : 1;
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.fillRect(rect.x + 3, rect.y + 3, rect.w - 6, rect.h - 6);
+        ctx.strokeRect(rect.x + 3, rect.y + 3, rect.w - 6, rect.h - 6);
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(rect.x + 12, rect.y + 12, rect.w - 24, rect.h - 24);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeRect(rect.x + 12, rect.y + 12, rect.w - 24, rect.h - 24);
+
+        ctx.fillStyle = '#0ea5e9';
+        ctx.beginPath();
+        ctx.arc(rect.cx, rect.cy, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(rect.cx - 6, rect.cy);
+        ctx.lineTo(rect.cx + 6, rect.cy);
+        ctx.moveTo(rect.cx, rect.cy - 6);
+        ctx.lineTo(rect.cx, rect.cy + 6);
+        ctx.stroke();
+
+        ctx.restore();
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, g.buildTimer, g.buildMaxTime, '#38bdf8');
+        drawHpBar(rect.x, rect.y, rect.w, g.hp, g.maxHp);
+      }
+
+      function drawRepairStation(player, r, isHovered) {
+        const rect = rectToScreen(player.id, r.x, r.y, r.w, r.h);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(rect.cx, rect.cy, REPAIR_RADIUS_CELLS * CELL, 0, Math.PI * 2);
+        ctx.fillStyle = isHovered ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.04)';
+        ctx.fill();
+        ctx.strokeStyle = isHovered ? 'rgba(74, 222, 128, 0.75)' : 'rgba(74, 222, 128, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.restore();
+
+        const tBox = r.target || r.targetBox;
+        if (tBox && r.buildTimer <= 0) {
+          const tRect = rectToScreen(player.id, tBox.x, tBox.y, tBox.w || 1, tBox.h || 1);
+
+          ctx.save();
+          ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(rect.cx, rect.cy);
+          ctx.lineTo(tRect.cx, tRect.cy);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(187, 247, 208, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(rect.cx, rect.cy);
+          ctx.lineTo(tRect.cx, tRect.cy);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.globalAlpha = r.buildTimer > 0 ? 0.55 : 1;
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(rect.x + 2, rect.y + 4, rect.w - 4, rect.h - 6);
+        ctx.strokeRect(rect.x + 2, rect.y + 4, rect.w - 4, rect.h - 6);
+
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(rect.cx - 3, rect.cy - 7, 6, 14);
+        ctx.fillRect(rect.cx - 7, rect.cy - 3, 14, 6);
+        ctx.restore();
+
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, r.buildTimer, r.buildMaxTime, '#4ade80');
+        drawHpBar(rect.x, rect.y, rect.w, r.hp, r.maxHp);
+      }
+
+      function drawMine(player, m) {
+        const rect = rectToScreen(player.id, m.x, m.y, m.w, m.h);
+        ctx.save();
+        ctx.globalAlpha = m.buildTimer > 0 ? 0.55 : 1;
+        ctx.fillStyle = m.level === 2 ? '#b45309' : '#78350f';
+        ctx.strokeStyle = m.level === 2 ? '#fbbf24' : '#d97706';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 4);
+        ctx.strokeRect(rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 4);
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(rect.x + 8, rect.y + 12, rect.w - 16, rect.h - 14);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(m.level === 2 ? 'II' : 'I', rect.cx, rect.y + 10);
+
+        ctx.restore();
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, m.buildTimer, m.buildMaxTime, '#4ade80');
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, m.upgTimer, m.upgMaxTime, '#38bdf8');
+        drawHpBar(rect.x, rect.y, rect.w, m.hp, m.maxHp);
+      }
+
+      function drawBlock(player, b) {
+        const rect = rectToScreen(player.id, b.x, b.y, b.w, b.h);
+        const isCopper = b.mat === 'copper';
+        const isSolid = b.mat === 'iron_solid';
+        const mainColor = isCopper ? '#b45309' : (isSolid ? '#64748b' : '#94a3b8');
+
+        ctx.save();
+        ctx.globalAlpha = b.buildTimer > 0 ? 0.55 : 1;
+        ctx.strokeStyle = isCopper ? '#451a03' : '#1e293b';
+        ctx.lineWidth = 2.5;
+
+        if (b.type === 'frame') {
+          if (isSolid) {
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
+            ctx.strokeRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
+          } else {
+            ctx.strokeStyle = mainColor;
+            ctx.lineWidth = 4;
+            ctx.strokeRect(rect.x + 3, rect.y + 3, rect.w - 6, rect.h - 6);
+            ctx.beginPath();
+            ctx.moveTo(rect.x + 3, rect.y + 3);
+            ctx.lineTo(rect.x + rect.w - 3, rect.y + rect.h - 3);
+            ctx.moveTo(rect.x + rect.w - 3, rect.y + 3);
+            ctx.lineTo(rect.x + 3, rect.y + rect.h - 3);
+            ctx.stroke();
+          }
+        } else if (b.type.startsWith('tri_')) {
+          ctx.fillStyle = mainColor;
+          ctx.beginPath();
+          if (b.type === 'tri_bl') {
+            ctx.moveTo(rect.x + 1, rect.y + 1);
+            ctx.lineTo(rect.x + 1, rect.y + rect.h - 1);
+            ctx.lineTo(rect.x + rect.w - 1, rect.y + rect.h - 1);
+          } else if (b.type === 'tri_br') {
+            ctx.moveTo(rect.x + rect.w - 1, rect.y + 1);
+            ctx.lineTo(rect.x + 1, rect.y + rect.h - 1);
+            ctx.lineTo(rect.x + rect.w - 1, rect.y + rect.h - 1);
+          } else if (b.type === 'tri_tl') {
+            ctx.moveTo(rect.x + 1, rect.y + 1);
+            ctx.lineTo(rect.x + rect.w - 1, rect.y + 1);
+            ctx.lineTo(rect.x + 1, rect.y + rect.h - 1);
+          } else if (b.type === 'tri_tr') {
+            ctx.moveTo(rect.x + 1, rect.y + 1);
+            ctx.lineTo(rect.x + rect.w - 1, rect.y + 1);
+            ctx.lineTo(rect.x + rect.w - 1, rect.y + rect.h - 1);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (b.type.startsWith('half_')) {
+          ctx.fillStyle = mainColor;
+          let hx = rect.x + 1;
+          let hy = rect.y + 1;
+          let hw = rect.w - 2;
+          let hh = rect.h - 2;
+          if (b.type === 'half_b') {
+            hy += rect.h / 2;
+            hh = rect.h / 2 - 1;
+          } else if (b.type === 'half_l') {
+            hw = rect.w / 2 - 1;
+          } else if (b.type === 'half_r') {
+            hx += rect.w / 2;
+            hw = rect.w / 2 - 1;
+          }
+          ctx.fillRect(hx, hy, hw, hh);
+          ctx.strokeRect(hx, hy, hw, hh);
+        }
+
+        ctx.restore();
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, b.buildTimer, b.buildMaxTime, '#4ade80');
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, b.upgTimer, b.upgMaxTime, '#38bdf8');
+        drawHpBar(rect.x, rect.y, rect.w, b.hp, b.maxHp);
+      }
+
+      function drawWeapon(player, wObj, isHovered, isSelectedGroup) {
+        const rect = rectToScreen(player.id, wObj.x, wObj.y, wObj.w, wObj.h);
+        const dir = player.id === 1 ? 1 : -1;
+        const powered = isWeaponPoweredByGenerator(player, wObj);
+
+        ctx.save();
+        ctx.globalAlpha = wObj.buildTimer > 0 ? 0.55 : 1;
+
+        if (isHovered || isSelectedGroup) {
+          ctx.strokeStyle = isHovered ? '#facc15' : '#fb923c';
+          ctx.lineWidth = 2.5;
+          ctx.fillStyle = isHovered ? 'rgba(250, 204, 21, 0.16)' : 'rgba(251, 146, 60, 0.10)';
+          ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+          ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+        }
+
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(rect.x + 6, rect.y + rect.h - 14, rect.w - 12, 12);
+        ctx.strokeRect(rect.x + 6, rect.y + rect.h - 14, rect.w - 12, 12);
+
+        const pivotX = rect.cx;
+        const pivotY = rect.y + rect.h - 20;
+        const clampedDeg = Math.max(wObj.minAngle, Math.min(wObj.maxAngle, wObj.angleDeg));
+        const rad = (clampedDeg * Math.PI) / 180;
+
+        ctx.save();
+        ctx.translate(pivotX, pivotY);
+        ctx.scale(dir, 1);
+        ctx.rotate(-rad);
+
+        if (wObj.type === 'med_gun') {
+          ctx.fillStyle = '#57534e';
+          ctx.fillRect(-11, -10, 18, 16);
+          ctx.strokeRect(-11, -10, 18, 16);
+          ctx.fillStyle = '#a8a29e';
+          ctx.fillRect(7, -6, 15, 9);
+          ctx.strokeRect(7, -6, 15, 9);
+          ctx.fillStyle = '#d6d3d1';
+          ctx.fillRect(22, -4, 16, 5);
+          ctx.strokeRect(22, -4, 16, 5);
+          ctx.strokeStyle = '#d97706';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 6);
+          ctx.lineTo(15, -2);
+          ctx.stroke();
+        } else if (wObj.type === 'heavy_gun') {
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(-15, -14, 30, 22);
+          ctx.strokeRect(-15, -14, 30, 22);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(13, -9, 34, 14);
+          ctx.strokeRect(13, -9, 34, 14);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(-4, -19, 20, 5);
+          ctx.strokeRect(-4, -19, 20, 5);
+        } else if (wObj.type === 'mortar') {
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(-11, -13, 22, 20);
+          ctx.strokeRect(-11, -13, 22, 20);
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(7, -12, 26, 18);
+          ctx.strokeRect(7, -12, 26, 18);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(31, -14, 6, 22);
+        }
+
+        ctx.restore();
+
+        ctx.fillStyle = !powered ? '#ef4444' : (wObj.cd > 0 ? '#f87171' : '#fbbf24');
+        ctx.font = 'bold 11px sans-serif';
+        const label = !powered ? '⚡нет' : (wObj.cd > 0 ? `${Math.ceil(wObj.cd)}с` : `#${wObj.group}`);
+        ctx.fillText(label, rect.x + 5, rect.y + 13);
+
+        ctx.restore();
+        drawProgressBar(rect.x, rect.y + rect.h - 6, rect.w, wObj.buildTimer, wObj.buildMaxTime, '#4ade80');
+        drawHpBar(rect.x, rect.y, rect.w, wObj.hp, wObj.maxHp);
+      }
+
+      function drawAimArc(player) {
+        if (netMode !== 'local' && player.id !== myPlayerId) return;
+        if (player.mode !== 'aim') return;
+        const wObj = getCursorWeapon(player);
+        if (!wObj || wObj.buildTimer > 0) return;
+
+        const dir = player.id === 1 ? 1 : -1;
+        const rect = rectToScreen(player.id, wObj.x, wObj.y, wObj.w, wObj.h);
+        const pivotX = rect.cx;
+        const pivotY = rect.y + rect.h - 20;
+        const clampedDeg = Math.max(wObj.minAngle, Math.min(wObj.maxAngle, wObj.angleDeg));
+        const rad = (clampedDeg * Math.PI) / 180;
+        const len = wObj.type === 'heavy_gun' ? 46 : wObj.type === 'mortar' ? 38 : 34;
+        const sx = pivotX + Math.cos(rad) * len * dir;
+        const sy = pivotY - Math.sin(rad) * len;
+        const vx = Math.cos(rad) * wObj.speed * dir;
+        const vy = -Math.sin(rad) * wObj.speed;
+        const windAccel = wind * 1.4;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+        ctx.setLineDash([3, 4]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let t = 0; t <= 1.3; t += 0.05) {
+          const px = sx + vx * t + 0.5 * windAccel * t * t;
+          const py = sy + vy * t + 0.5 * GRAVITY * t * t;
+          if (t === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawCursor(player) {
+        if (netMode !== 'local' && player.id !== myPlayerId) return;
+
+        const { x: gx, y: gy } = player.cursor;
+        let w = 1;
+        let h = 1;
+        if (player.mode === 'build') {
+          const item = ITEMS[player.selectedBuildIdx];
+          w = item.w;
+          h = item.h;
+        }
+        const rect = rectToScreen(player.id, gx, gy, w, h);
+
+        ctx.save();
+        let outerColor = '#ef4444';
+
+        if (player.mode === 'build') {
+          const item = ITEMS[player.selectedBuildIdx];
+          const ok = checkPlacementForItem(player, item, gx, gy).ok;
+          ctx.fillStyle = ok ? 'rgba(74, 222, 128, 0.25)' : 'rgba(239, 68, 68, 0.3)';
+          ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+          if (item.cat === 'generator' || item.cat === 'repair') {
+            const radCells = item.cat === 'generator' ? GEN_RADIUS_CELLS : REPAIR_RADIUS_CELLS;
+            ctx.beginPath();
+            ctx.arc(rect.cx, rect.cy, radCells * CELL, 0, Math.PI * 2);
+            ctx.fillStyle = item.cat === 'generator' ? 'rgba(56, 189, 248, 0.10)' : 'rgba(34, 197, 94, 0.10)';
+            ctx.fill();
+            ctx.strokeStyle = item.cat === 'generator' ? 'rgba(56, 189, 248, 0.7)' : 'rgba(74, 222, 128, 0.7)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        } else if (player.mode === 'demolish') {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+          ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        } else if (player.mode === 'upgrade') {
+          const info = getUpgradeInfo(player, gx, gy);
+          outerColor = info && info.ok ? '#38bdf8' : '#ef4444';
+          ctx.fillStyle = info && info.ok ? 'rgba(56, 189, 248, 0.20)' : 'rgba(148, 163, 184, 0.14)';
+          ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+          if (info) {
+            ctx.font = 'bold 11px sans-serif';
+            const tw = ctx.measureText(info.text).width + 12;
+            const bx = rect.cx - tw / 2;
+            const by = rect.y - 24;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+            ctx.fillRect(bx, by, tw, 18);
+            ctx.strokeStyle = info.ok ? '#38bdf8' : '#f87171';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bx, by, tw, 18);
+            ctx.fillStyle = info.ok ? '#e0f2fe' : '#fecaca';
+            ctx.textAlign = 'center';
+            ctx.fillText(info.text, rect.cx, by + 13);
+          }
+        }
+
+        ctx.strokeStyle = outerColor;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rect.x + 3, rect.y + 3, rect.w - 6, rect.h - 6);
+        ctx.restore();
+      }
+
+      function drawShell(pr) {
+        const angle = Math.atan2(pr.vy, pr.vx);
+        const scale = pr.kind === 'heavy_gun' ? 1.25 : (pr.kind === 'mortar' ? 1.15 : 0.95);
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(-7, -3);
+        ctx.lineTo(-16, 0);
+        ctx.lineTo(-7, 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = pr.kind === 'mortar' ? '#b45309' : '#475569';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-7, -4.5);
+        ctx.lineTo(2, -4.5);
+        ctx.quadraticCurveTo(9, -4, 11, 0);
+        ctx.quadraticCurveTo(9, 4, 2, 4.5);
+        ctx.lineTo(-7, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = pr.kind === 'mortar' ? '#fde047' : '#ef4444';
+        ctx.fillRect(1, -3.5, 3, 7);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-9, -6, 3, 2);
+        ctx.fillRect(-9, 4, 3, 2);
+
+        ctx.restore();
+      }
+
+      function triggerGeneratorExplosion(owner, g, attacker) {
+        const gRect = rectToScreen(owner.id, g.x, g.y, g.w, g.h);
+        const expR = GEN_EXPLOSION_CELLS * CELL + CELL;
+        const chainedGens = [];
+
+        spawnExplosion({ x: gRect.cx, y: gRect.cy, r: 12, maxR: expR, alpha: 1 });
+
+        const applyDmgToList = (list, isGenList = false) => {
+          for (let i = list.length - 1; i >= 0; i--) {
+            const o = list[i];
+            const oRect = rectToScreen(owner.id, o.x, o.y, o.w, o.h);
+            const nearX = Math.max(oRect.x, Math.min(gRect.cx, oRect.x + oRect.w));
+            const nearY = Math.max(oRect.y, Math.min(gRect.cy, oRect.y + oRect.h));
+            const dist = Math.hypot(gRect.cx - nearX, gRect.cy - nearY);
+            if (dist <= expR) {
+              const falloff = Math.max(0.35, 1 - (dist / expR) * 0.65);
+              const actual = GEN_EXPLOSION_DMG * falloff;
+              const before = Math.max(0, o.hp);
+              o.hp -= actual;
+              if (attacker) attacker.damageDealt += Math.min(before, actual);
+              if (o.hp <= 0) {
+                list.splice(i, 1);
+                if (isGenList) chainedGens.push(o);
+              }
+            }
+          }
+        };
+
+        applyDmgToList(owner.blocks);
+        applyDmgToList(owner.mines);
+        applyDmgToList(owner.weapons);
+        applyDmgToList(owner.repairs);
+        applyDmgToList(owner.pillars);
+        applyDmgToList(owner.generators, true);
+
+        const cRect = rectToScreen(owner.id, owner.core.x, owner.core.y, 1, 1);
+        const nearX = Math.max(cRect.x, Math.min(gRect.cx, cRect.x + cRect.w));
+        const nearY = Math.max(cRect.y, Math.min(gRect.cy, cRect.y + cRect.h));
+        if (Math.hypot(gRect.cx - nearX, gRect.cy - nearY) <= expR) {
+          const actual = GEN_EXPLOSION_DMG * 0.5;
+          const before = Math.max(0, owner.core.hp);
+          owner.core.hp -= actual;
+          if (attacker) attacker.damageDealt += Math.min(before, actual);
+        }
+
+        for (const cg of chainedGens) {
+          triggerGeneratorExplosion(owner, cg, attacker);
+        }
+      }
+
+      function applySplashDamage(attacker, ix, iy, dmg, splashR) {
+        const enemy = players.find((p) => p.id !== attacker.id);
+        if (!enemy) return false;
+
+        const hitRect = (rect, onApply) => {
+          const nearX = Math.max(rect.x, Math.min(ix, rect.x + rect.w));
+          const nearY = Math.max(rect.y, Math.min(iy, rect.y + rect.h));
+          const dist = Math.hypot(ix - nearX, iy - nearY);
+          if (dist <= splashR) {
+            const falloff = Math.max(0.35, 1 - (dist / splashR) * 0.65);
+            onApply(dmg * falloff);
+          }
+        };
+
+        const cRect = rectToScreen(enemy.id, enemy.core.x, enemy.core.y, 1, 1);
+        hitRect(cRect, (actual) => {
+          const before = Math.max(0, enemy.core.hp);
+          enemy.core.hp -= actual;
+          attacker.damageDealt += Math.min(before, actual);
+        });
+
+        if (enemy.core.hp <= 0) {
+          gameRunning = false;
+          endGameForAll(`ПОБЕДА ИГРОКА ${attacker.id}!`, `Главный блок игрока ${enemy.id} уничтожен.`);
+          return true;
+        }
+
+        const damageList = (list, onDestroy) => {
+          for (let i = list.length - 1; i >= 0; i--) {
+            const obj = list[i];
+            const r = rectToScreen(enemy.id, obj.x, obj.y, obj.w || 1, obj.h || 1);
+            hitRect(r, (actual) => {
+              const before = Math.max(0, obj.hp);
+              obj.hp -= actual;
+              attacker.damageDealt += Math.min(before, actual);
+              if (obj.hp <= 0) {
+                list.splice(i, 1);
+                if (onDestroy) onDestroy(obj);
+              }
+            });
+          }
+        };
+
+        damageList(enemy.pillars);
+        damageList(enemy.blocks);
+        const blownGens = [];
+        damageList(enemy.generators, (g) => blownGens.push(g));
+        damageList(enemy.repairs);
+        damageList(enemy.mines);
+        damageList(enemy.weapons);
+
+        for (const g of blownGens) {
+          triggerGeneratorExplosion(enemy, g, attacker);
+        }
+
+        if (enemy.core.hp <= 0) {
+          gameRunning = false;
+          endGameForAll(`ПОБЕДА ИГРОКА ${attacker.id}!`, `Главный блок игрока ${enemy.id} уничтожен.`);
+          return true;
+        }
+
+        checkCollapse(enemy);
+        return false;
+      }
+
+      function getSurfaceYAt(px) {
+        const p1Right = P1_ORIGIN_X + BASE_COLS * CELL;
+        const p2Left = P2_ORIGIN_X;
+        if (px > p1Right && px < p2Left) return WATER_Y;
+        const shorePlayer = px <= p1Right ? players[0] : players[1];
+        if (shorePlayer) {
+          const originX = shorePlayer.id === 1 ? P1_ORIGIN_X : P2_ORIGIN_X;
+          const vCol = Math.floor((px - originX) / CELL);
+          const gx = shorePlayer.id === 1 ? vCol : BASE_COLS - 1 - vCol;
+          if (isDugCell(shorePlayer, gx, -1)) {
+            return isDugCell(shorePlayer, gx, -2) ? GROUND_Y + 2 * CELL : GROUND_Y + CELL;
+          }
+        }
+        return GROUND_Y;
+      }
+
+      function updateProjectiles(dt) {
+        const windAccel = wind * 1.4;
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const pr = projectiles[i];
+          pr.vx += windAccel * dt;
+          pr.x += pr.vx * dt;
+          pr.y += pr.vy * dt;
+          pr.vy += GRAVITY * dt;
+
+          // Гость только плавно интерполирует полёт между снимками от Хоста
+          if (netMode === 'guest') continue;
+
+          let hit = false;
+          const attacker = players.find((p) => p.id === pr.ownerId);
+          const enemy = players.find((p) => p.id !== pr.ownerId);
+
+          const pointInRect = (r) => pr.x >= r.x && pr.x <= r.x + r.w && pr.y >= r.y && pr.y <= r.y + r.h;
+
+          if (enemy) {
+            if (pointInRect(rectToScreen(enemy.id, enemy.core.x, enemy.core.y, 1, 1))) hit = true;
+
+            const lists = [enemy.blocks, enemy.generators, enemy.repairs, enemy.mines, enemy.weapons];
+            for (let l = 0; l < lists.length && !hit; l++) {
+              for (const obj of lists[l]) {
+                if (pointInRect(rectToScreen(enemy.id, obj.x, obj.y, obj.w || 1, obj.h || 1))) {
+                  hit = true;
+                  break;
+                }
+              }
+            }
+          }
+
+          const surfaceY = getSurfaceYAt(pr.x);
+          if (!hit && (pr.y >= surfaceY || pr.x < -600 || pr.x > W + 600)) {
+            hit = true;
+          }
+
+          if (hit) {
+            spawnExplosion({ x: pr.x, y: pr.y, r: 8, maxR: pr.splashR, alpha: 1 });
+            projectiles.splice(i, 1);
+            if (attacker) {
+              const ended = applySplashDamage(attacker, pr.x, pr.y, pr.dmg, pr.splashR);
+              if (ended) return;
+            }
+          }
+        }
+
+        for (let i = explosions.length - 1; i >= 0; i--) {
+          const ex = explosions[i];
+          ex.r += 150 * dt;
+          ex.alpha -= 2.4 * dt;
+          if (ex.alpha <= 0) explosions.splice(i, 1);
+        }
+
+        for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+          muzzleFlashes[i].life -= dt;
+          if (muzzleFlashes[i].life <= 0) muzzleFlashes.splice(i, 1);
+        }
+      }
+
+      function updateRepairs(player, dt) {
+        const stats = getEnergyStats(player);
+        const hasPower = devMode || stats.usedEnergy <= stats.maxEnergy;
+        const maxDist = REPAIR_RADIUS_CELLS * CELL;
+
+        for (const r of player.repairs) {
+          r.target = null;
+          if (r.buildTimer > 0 || !hasPower) continue;
+
+          const rRect = rectToScreen(player.id, r.x, r.y, r.w, r.h);
+          let best = null;
+          let bestRatio = 1.0;
+
+          const checkTarget = (o) => {
+            if (o.hp >= o.maxHp || (o.buildTimer && o.buildTimer > 0)) return;
+            const oRect = rectToScreen(player.id, o.x, o.y, o.w || 1, o.h || 1);
+            if (Math.hypot(oRect.cx - rRect.cx, oRect.cy - rRect.cy) <= maxDist) {
+              const ratio = o.hp / o.maxHp;
+              if (ratio < bestRatio) {
+                bestRatio = ratio;
+                best = o;
+              }
+            }
+          };
+
+          checkTarget(player.core);
+          player.blocks.forEach(checkTarget);
+          player.weapons.forEach(checkTarget);
+          player.generators.forEach(checkTarget);
+          player.mines.forEach(checkTarget);
+          player.pillars.forEach(checkTarget);
+
+          if (best) {
+            r.target = best;
+            best.hp = Math.min(best.maxHp, best.hp + REPAIR_RATE_HP * dt);
+          }
+        }
+      }
+
+      function gameLoop(timestamp) {
+        if (!gameRunning) return;
+        const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000);
+        lastTimestamp = timestamp;
+
+        if (netMode !== 'guest') {
+          timeLeft -= dt;
+          if (timeLeft <= 0) {
+            timeLeft = 0;
+            gameRunning = false;
+            updateHUD();
+            finishByTimer();
+            return;
+          }
+
+          windTimer -= dt;
+          if (windTimer <= 0) rollWind();
+
+          for (const p of players) {
+            if (devMode) {
+              p.copper = 999999;
+              p.iron = 999999;
+            } else {
+              const rates = getResourceRates(p);
+              p.copper += rates.cRate * dt;
+              p.iron += rates.iRate * dt;
+            }
+
+            if (p.core.upgTimer > 0) {
+              p.core.upgTimer -= dt;
+              if (p.core.upgTimer <= 0) {
+                p.core.upgTimer = 0;
+                const tLvl = p.core.targetLevel || (p.core.level + 1);
+                p.core.level = tLvl;
+                if (tLvl === 2) {
+                  p.core.maxHp = 1400;
+                  p.core.hp = 1400;
+                  showToast(p, 'Главный блок улучшен до 2 ур.!');
+                } else if (tLvl === 3) {
+                  p.core.maxHp = 2000;
+                  p.core.hp = 2000;
+                  showToast(p, '3 ур.! Открыта задняя зона и Рем. станция!');
+                }
+                if (p.mode === 'build') renderBuildDock(p);
+              }
+            }
+
+            for (const pil of p.pillars) if (pil.buildTimer > 0) pil.buildTimer = Math.max(0, pil.buildTimer - dt);
+            for (const g of p.generators) if (g.buildTimer > 0) g.buildTimer = Math.max(0, g.buildTimer - dt);
+            for (const r of p.repairs) if (r.buildTimer > 0) r.buildTimer = Math.max(0, r.buildTimer - dt);
+
+            for (const m of p.mines) {
+              if (m.buildTimer > 0) m.buildTimer = Math.max(0, m.buildTimer - dt);
+              if (m.upgTimer > 0) {
+                m.upgTimer -= dt;
+                if (m.upgTimer <= 0) {
+                  m.upgTimer = 0;
+                  m.level = 2;
+                  m.maxHp = 420;
+                  m.hp = 420;
+                  showToast(p, 'Шахта улучшена до 2 ур.!');
+                }
+              }
+            }
+
+            for (const b of p.blocks) {
+              if (b.buildTimer > 0) b.buildTimer = Math.max(0, b.buildTimer - dt);
+              if (b.upgTimer > 0) {
+                b.upgTimer -= dt;
+                if (b.upgTimer <= 0) {
+                  b.upgTimer = 0;
+                  b.mat = b.targetMat;
+                  b.maxHp = b.targetHp;
+                  b.hp = b.targetHp;
+                }
+              }
+            }
+
+            for (const wObj of p.weapons) {
+              if (wObj.buildTimer > 0) wObj.buildTimer = Math.max(0, wObj.buildTimer - dt);
+              if (wObj.cd > 0) wObj.cd = Math.max(0, wObj.cd - dt);
+            }
+
+            updateRepairs(p, dt);
+          }
+        }
+
+        // Таймер уведомлений на обоих клиентах
+        for (const p of players) {
+          if (p.toastTimer > 0) {
+            p.toastTimer -= dt;
+            if (p.toastTimer <= 0) {
+              document.getElementById(`p${p.id}-toast`).classList.remove('visible');
+            }
+          }
+        }
+
+        const p1Exp = players[0].core.level >= 3;
+        const p2Exp = players[1].core.level >= 3;
+        let targetZoom = 1;
+        let targetOffsetX = 0;
+        if (p1Exp && p2Exp) {
+          targetZoom = 0.78;
+          targetOffsetX = 0;
+        } else if (p1Exp) {
+          targetZoom = 0.87;
+          targetOffsetX = 115;
+        } else if (p2Exp) {
+          targetZoom = 0.87;
+          targetOffsetX = -115;
+        }
+        camZoom += (targetZoom - camZoom) * Math.min(1, dt * 3);
+        camOffsetX += (targetOffsetX - camOffsetX) * Math.min(1, dt * 3);
+
+        updateProjectiles(dt);
+        if (!gameRunning) return;
+
+        // Хост шлёт снимки состояния Гостю каждые 50 мс (20 раз/сек)
+        if (netMode === 'host' && timestamp - lastSyncSent >= 50) {
+          lastSyncSent = timestamp;
+          sendStateSnapshot();
+        }
+
+        updateHUD();
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(camZoom, camZoom);
+        ctx.translate(-W / 2 + camOffsetX, -H / 2);
+
+        drawBackground();
+
+        const nowSec = timestamp / 1000;
+        for (const p of players) {
+          const showHover = netMode === 'local' || p.id === myPlayerId;
+          for (const pil of p.pillars) drawPillar(p, pil);
+          const coreHovered = showHover && p.cursor.x === p.core.x && p.cursor.y === p.core.y;
+          drawCore(p, nowSec, coreHovered);
+
+          for (const g of p.generators) {
+            const hovered = showHover &&
+              p.cursor.x >= g.x && p.cursor.x < g.x + g.w &&
+              p.cursor.y >= g.y && p.cursor.y < g.y + g.h;
+            drawGenerator(p, g, hovered);
+          }
+          for (const r of p.repairs) {
+            const hovered = showHover &&
+              p.cursor.x >= r.x && p.cursor.x < r.x + r.w &&
+              p.cursor.y >= r.y && p.cursor.y < r.y + r.h;
+            drawRepairStation(p, r, hovered);
+          }
+          for (const m of p.mines) drawMine(p, m);
+          for (const b of p.blocks) drawBlock(p, b);
+          for (const wObj of p.weapons) {
+            const hovered = showHover &&
+              p.cursor.x >= wObj.x && p.cursor.x < wObj.x + wObj.w &&
+              p.cursor.y >= wObj.y && p.cursor.y < wObj.y + wObj.h;
+            const selectedGroup = showHover && p.mode === 'aim' && p.aimGroup === wObj.group;
+            drawWeapon(p, wObj, hovered, selectedGroup);
+          }
+          drawAimArc(p);
+          drawCursor(p);
+        }
+
+        for (const f of muzzleFlashes) {
+          const t = f.life / f.maxLife;
+          ctx.save();
+          ctx.translate(f.x, f.y);
+          ctx.rotate(f.angle);
+          ctx.globalAlpha = t;
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(f.size * 0.9, -f.size * 0.45);
+          ctx.lineTo(f.size * 0.65, 0);
+          ctx.lineTo(f.size * 1.25, 0);
+          ctx.lineTo(f.size * 0.65, 0.1 * f.size);
+          ctx.lineTo(f.size * 0.9, f.size * 0.45);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        for (const pr of projectiles) drawShell(pr);
+
+        for (const ex of explosions) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, ex.alpha);
+          ctx.fillStyle = 'rgba(251, 146, 60, 0.55)';
+          ctx.beginPath();
+          ctx.arc(ex.x, ex.y, Math.min(ex.maxR || 60, ex.r), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore();
+        requestAnimationFrame(gameLoop);
+      }
+
+      function showGameOver(title, desc) {
+        document.getElementById('gameover-title').textContent = title;
+        document.getElementById('gameover-desc').textContent = desc;
+        document.getElementById('gameover-modal').classList.remove('hidden');
+      }
+
+      function endGameForAll(title, desc) {
+        if (netMode === 'host') {
+          sendStateSnapshot();
+          netSend({ t: 'gameover', title, desc });
+        }
+        showGameOver(title, desc);
+      }
+
+      function getPlayerMetrics(p) {
+        const totalHp =
+          p.core.hp +
+          p.blocks.reduce((s, b) => s + b.hp, 0) +
+          p.pillars.reduce((s, pil) => s + pil.hp, 0) +
+          p.generators.reduce((s, g) => s + g.hp, 0) +
+          p.repairs.reduce((s, r) => s + r.hp, 0) +
+          p.mines.reduce((s, m) => s + m.hp, 0) +
+          p.weapons.reduce((s, w) => s + w.hp, 0);
+
+        const firepower = p.weapons.reduce((s, w) => s + Math.round((w.dmg * 60) / w.reload), 0);
+        return {
+          destroyed: Math.round(p.damageDealt),
+          totalHp: Math.round(totalHp),
+          firepower
+        };
+      }
+
+      function finishByTimer() {
+        const m1 = getPlayerMetrics(players[0]);
+        const m2 = getPlayerMetrics(players[1]);
+
+        const summary = `Разрушено — Игрок 1: ${m1.destroyed} | Игрок 2: ${m2.destroyed} • Прочность: ${m1.totalHp} / ${m2.totalHp} • Огневая мощь: ${m1.firepower} / ${m2.firepower}`;
+
+        if (m1.destroyed > m2.destroyed) {
+          if (m2.totalHp > m1.totalHp && m2.firepower > m1.firepower) {
+            endGameForAll('ПОБЕДА ИГРОКА 2!', `Перевес по обоим второстепенным показателям. ${summary}`);
+          } else {
+            endGameForAll('ПОБЕДА ИГРОКА 1!', `Перевес по разрушенной прочности. ${summary}`);
+          }
+        } else if (m2.destroyed > m1.destroyed) {
+          if (m1.totalHp > m2.totalHp && m1.firepower > m2.firepower) {
+            endGameForAll('ПОБЕДА ИГРОКА 1!', `Перевес по обоим второстепенным показателям. ${summary}`);
+          } else {
+            endGameForAll('ПОБЕДА ИГРОКА 2!', `Перевес по разрушенной прочности. ${summary}`);
+          }
+        } else {
+          if (m1.totalHp > m2.totalHp && m1.firepower > m2.firepower) {
+            endGameForAll('ПОБЕДА ИГРОКА 1!', summary);
+          } else if (m2.totalHp > m1.totalHp && m2.firepower > m1.firepower) {
+            endGameForAll('ПОБЕДА ИГРОКА 2!', summary);
+          } else {
+            endGameForAll('НИЧЬЯ!', summary);
+          }
+        }
+      }
+
+      drawTitleArt();
+
+      // Если перешли по ссылке-приглашению (?room=1234) — сразу открываем лобби и вставляем код
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const autoRoom = params.get('room');
+        if (autoRoom) {
+          document.getElementById('input-room-code').value = autoRoom;
+          showScreen('online');
+          setNetStatus(`Код комнаты ${autoRoom} подставлен из ссылки! Нажмите «ПОДКЛЮЧИТЬСЯ».`, 'wait');
+        }
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>
